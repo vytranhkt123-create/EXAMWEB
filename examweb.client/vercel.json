@@ -1,8 +1,7 @@
 {
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/dang-nhap", "destination": "/app.html" },
+    { "source": "/hoc-sinh", "destination": "/app.html" },
+    { "source": "/admin", "destination": "/app.html" }
   ]
 }

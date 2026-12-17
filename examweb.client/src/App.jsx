@@ -567,7 +567,7 @@ function App() {
         setWhiteboardSnapshots([])
         setChatMessages([])
         resetStudentWork()
-        window.history.replaceState({}, '', '/')
+        window.location.replace('/')
         setError('')
     }
 

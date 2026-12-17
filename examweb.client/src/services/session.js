@@ -34,5 +34,5 @@ export function getModeForSession(session) {
 }
 
 export function getPathForMode(mode) {
-    return mode === 'admin' ? '/admin' : '/'
+    return mode === 'admin' ? '/admin' : '/hoc-sinh'
 }

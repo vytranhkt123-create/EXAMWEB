@@ -167,6 +167,15 @@
     width: 100%;
 }
 
+.education-login-panel .login-home-link {
+    display: inline-block;
+    margin-bottom: 20px;
+    color: #176e64;
+    font-size: .875rem;
+    font-weight: 700;
+    text-underline-offset: 3px;
+}
+
 .education-login-panel h1 {
     font-size: clamp(2rem, 4vw, 3rem);
     letter-spacing: -.048em;

@@ -57,6 +57,7 @@ export function LoginView({ error, loading, onLogin }) {
             </section>
 
             <section className="education-login-panel" aria-labelledby="education-signin-title">
+                <a className="login-home-link" href="/">← Về trang chủ</a>
                 <header className="login-form-header">
                     <h1 id="education-signin-title">Đăng nhập</h1>
                     <p>Sử dụng tài khoản do thầy giáo cấp.</p>

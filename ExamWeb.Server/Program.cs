@@ -227,6 +227,10 @@ namespace ExamWeb.Server
 
             if (hasClientDist)
             {
+                app.MapMethods("/", [HttpMethods.Get, HttpMethods.Head], () =>
+                    Results.File(Path.Combine(clientDistPath, "index.html"), "text/html; charset=utf-8"))
+                    .AllowAnonymous();
+
                 app.MapFallback(async context =>
                 {
                     if (context.Request.Path.StartsWithSegments("/api"))
@@ -237,12 +241,13 @@ namespace ExamWeb.Server
                     }
 
                     context.Response.ContentType = "text/html; charset=utf-8";
-                    await context.Response.SendFileAsync(Path.Combine(clientDistPath, "index.html"));
+                    await context.Response.SendFileAsync(Path.Combine(clientDistPath, "app.html"));
                 });
             }
             else
             {
-                app.MapFallbackToFile("/index.html");
+                app.MapFallbackToFile("/", "index.html");
+                app.MapFallbackToFile("/app.html");
             }
 
             app.Run();
