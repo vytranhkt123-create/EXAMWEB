@@ -154,6 +154,24 @@ namespace ExamWeb.Server.Controllers
         }
 
         [Authorize(Roles = "Admin")]
+        [HttpPost("{testId}/questions/batch")]
+        public async Task<ActionResult<IReadOnlyList<QuestionDto>>> AddQuestions(
+            string testId,
+            List<SaveQuestionRequest> requests,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var questions = await _testService.AddQuestionsAsync(testId, requests, cancellationToken);
+                return questions == null ? NotFound() : Ok(questions);
+            }
+            catch (DomainException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = "Admin")]
         [HttpPut("{testId}/questions/{questionId}")]
         public async Task<ActionResult<QuestionDto>> UpdateQuestion(string testId, string questionId, SaveQuestionRequest request, CancellationToken cancellationToken)
         {
@@ -208,7 +226,7 @@ namespace ExamWeb.Server.Controllers
                 var explanation = await _testService.ExplainQuestionAsync(
                     testId,
                     questionId,
-                    request.SelectedAnswerId,
+                    request,
                     cancellationToken);
                 return Ok(new ExplainQuestionResponse { Explanation = explanation });
             }

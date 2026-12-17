@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Questions;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
@@ -404,7 +405,8 @@ namespace ExamWeb.Server.Services
                 player.QuestionResults.Clear();
                 player.QuestionStartedAt = room.QuestionStartTime;
                 player.HasAnswered = false;
-                player.SelectedAnswerId = null;
+                player.SelectedAnswerIds = [];
+                player.SelectedAnswerText = null;
                 player.ScoreDelta = 0;
                 player.LastAnswerCorrect = null;
                 player.SpeedBonus = 0;
@@ -451,36 +453,39 @@ namespace ExamWeb.Server.Services
                 return;
             }
 
-            var answerId = GetString(payload, "answerId");
-            if (string.IsNullOrWhiteSpace(answerId))
-            {
-                return;
-            }
-
             var questionIndex = GetInt(payload, "questionIndex") ?? player.CurrentQuestionIndex;
-            if (questionIndex < 0 || questionIndex >= room.Questions.Count)
-            {
-                return;
-            }
-
-            if (player.QuestionResults.ContainsKey(questionIndex))
+            if (questionIndex != player.CurrentQuestionIndex || questionIndex < 0 || questionIndex >= room.Questions.Count
+                || player.QuestionResults.ContainsKey(questionIndex))
             {
                 return;
             }
 
             var currentQuestion = room.Questions[questionIndex];
-            var selectedAnswer = currentQuestion.Answers.FirstOrDefault(a => a.Id == answerId);
+            var isFillBlank = currentQuestion.QuestionType == nameof(QuestionType.FillInTheBlank);
+            var answerText = isFillBlank ? GetString(payload, "answerText")?.Trim() : null;
+            var selectedIds = isFillBlank ? new HashSet<string>(StringComparer.Ordinal) : ReadAnswerIds(payload);
+            if (isFillBlank
+                ? string.IsNullOrWhiteSpace(answerText)
+                : selectedIds.Count == 0 || !selectedIds.IsSubsetOf(currentQuestion.Answers.Select(a => a.Id)))
+            {
+                await SendAsync(connection, ArenaEvents.Error, new { message = "Vui lòng nhập hoặc chọn đáp án hợp lệ." }, cancellationToken);
+                return;
+            }
+
+            var correctAnswers = currentQuestion.Answers.Where(a => a.IsCorrect).ToArray();
             var previousRank = GetPlayerRank(room, player.ConnectionId);
-            var elapsed = player.QuestionStartedAt.HasValue && player.CurrentQuestionIndex == questionIndex
+            var elapsed = player.QuestionStartedAt.HasValue
                 ? DateTime.UtcNow - player.QuestionStartedAt.Value
                 : TimeSpan.Zero;
 
             player.HasAnswered = true;
-            player.SelectedAnswerId = answerId;
-            player.CurrentQuestionIndex = questionIndex;
+            player.SelectedAnswerIds = selectedIds.ToArray();
+            player.SelectedAnswerText = answerText;
             player.LastAnswerMs = Math.Max(0, (int)Math.Round(elapsed.TotalMilliseconds));
 
-            var isCorrect = selectedAnswer?.IsCorrect == true;
+            var isCorrect = isFillBlank
+                ? AnswerGrading.MatchesText(answerText, correctAnswers.Select(a => a.Content))
+                : AnswerGrading.MatchesChoices(selectedIds, correctAnswers.Select(a => a.Id));
             if (isCorrect)
             {
                 player.Streak++;
@@ -508,7 +513,6 @@ namespace ExamWeb.Server.Services
             player.QuestionResults[questionIndex] = new ArenaPlayerQuestionResult
             {
                 QuestionIndex = questionIndex,
-                AnswerId = answerId,
                 IsCorrect = isCorrect,
                 ScoreDelta = player.ScoreDelta,
                 SpeedBonus = player.SpeedBonus,
@@ -530,7 +534,11 @@ namespace ExamWeb.Server.Services
                 connectionId = player.ConnectionId,
                 playerName = player.Name,
                 questionIndex,
-                selectedAnswerId = answerId,
+                selectedAnswerId = player.SelectedAnswerIds.FirstOrDefault(),
+                selectedAnswerIds = player.SelectedAnswerIds,
+                selectedAnswerText = answerText,
+                correctAnswerIds = isFillBlank ? Array.Empty<string>() : correctAnswers.Select(a => a.Id).ToArray(),
+                correctAnswerTexts = isFillBlank ? correctAnswers.Select(a => a.Content).ToArray() : Array.Empty<string>(),
                 isCorrect,
                 isFinished,
                 score = player.Score,
@@ -595,7 +603,8 @@ namespace ExamWeb.Server.Services
                 player.IsFinished = true;
                 player.CurrentQuestionIndex = room.Questions.Count;
                 player.HasAnswered = false;
-                player.SelectedAnswerId = null;
+                player.SelectedAnswerIds = [];
+                player.SelectedAnswerText = null;
                 player.LastAnswerCorrect = null;
                 player.ScoreDelta = 0;
                 player.SpeedBonus = 0;
@@ -624,7 +633,8 @@ namespace ExamWeb.Server.Services
             player.CurrentQuestionIndex = requestedIndex;
             player.IsFinished = false;
             player.HasAnswered = false;
-            player.SelectedAnswerId = null;
+            player.SelectedAnswerIds = [];
+            player.SelectedAnswerText = null;
             player.LastAnswerCorrect = null;
             player.ScoreDelta = 0;
             player.SpeedBonus = 0;
@@ -750,7 +760,9 @@ namespace ExamWeb.Server.Services
                     name = currentPlayer.Name,
                     score = currentPlayer.Score,
                     hasAnswered = currentPlayer.HasAnswered,
-                    selectedAnswerId = currentPlayer.SelectedAnswerId,
+                    selectedAnswerId = currentPlayer.SelectedAnswerIds.FirstOrDefault(),
+                    selectedAnswerIds = currentPlayer.SelectedAnswerIds,
+                    selectedAnswerText = currentPlayer.SelectedAnswerText,
                     scoreDelta = currentPlayer.ScoreDelta,
                     lastAnswerCorrect = currentPlayer.LastAnswerCorrect,
                     streak = currentPlayer.Streak,
@@ -761,7 +773,7 @@ namespace ExamWeb.Server.Services
                     isFinished = currentPlayer.IsFinished,
                     rank = GetPlayerRank(room, currentPlayer.ConnectionId)
                 },
-                currentQuestion = GetCurrentQuestionPayload(room, playerQuestionIndex, includeCorrectAnswers: room.ShowAnswers),
+                currentQuestion = GetCurrentQuestionPayload(room, playerQuestionIndex, includeCorrectAnswers: room.ShowAnswers || currentPlayer?.HasAnswered == true),
                 answerStats = GetAnswerStats(room),
                 leaderboard = GetLeaderboard(room)
             };
@@ -788,7 +800,9 @@ namespace ExamWeb.Server.Services
                 imageUrl = currentQuestion.ImageUrl,
                 score = currentQuestion.Score,
                 orderIndex = currentQuestion.OrderIndex,
-                answers = currentQuestion.Answers.Select(a => new
+                answers = currentQuestion.Answers
+                    .Where(_ => includeCorrectAnswers || currentQuestion.QuestionType != nameof(QuestionType.FillInTheBlank))
+                    .Select(a => new
                 {
                     id = a.Id,
                     content = a.Content,
@@ -936,6 +950,19 @@ namespace ExamWeb.Server.Services
             }
 
             return $"guest:{roomId}:{playerName.Trim().ToUpperInvariant()}";
+        }
+
+        private static HashSet<string> ReadAnswerIds(JsonElement payload)
+        {
+            if (payload.TryGetProperty("answerIds", out var ids) && ids.ValueKind == JsonValueKind.Array)
+            {
+                return ids.EnumerateArray()
+                    .Select(id => id.ValueKind == JsonValueKind.String ? id.GetString() ?? string.Empty : string.Empty)
+                    .ToHashSet(StringComparer.Ordinal);
+            }
+
+            var legacyId = GetString(payload, "answerId");
+            return string.IsNullOrWhiteSpace(legacyId) ? new(StringComparer.Ordinal) : new(StringComparer.Ordinal) { legacyId };
         }
 
         private static string? GetString(JsonElement element, string propertyName)

@@ -25,6 +25,8 @@ import { dataUrlToBlob, readFileAsDataUrl } from './utils/file'
 import { compressImageFile } from './utils/image'
 import { formatRoleLabel } from './utils/roles'
 import './App.css'
+import './Education.css'
+import { hasAnswerValue, toggleChoice } from './utils/answers'
 
 const initialNewStudent = () => ({
     fullName: '',
@@ -38,7 +40,7 @@ const initialQuestionDraft = () => ({
     imageUrl: '',
     score: 1,
     answers: [
-        { content: '', isCorrect: true },
+        { content: '', isCorrect: false },
         { content: '', isCorrect: false },
         { content: '', isCorrect: false },
         { content: '', isCorrect: false },
@@ -59,7 +61,6 @@ function createQuestionEditDraft(question) {
         answers.push({ content: '', isCorrect: false })
     }
 
-    const correctIndex = answers.findIndex((answer) => answer.isCorrect)
     return {
         content: question?.content || '',
         questionType,
@@ -67,10 +68,7 @@ function createQuestionEditDraft(question) {
         score: question?.score || 1,
         answers: questionType === 'FillInTheBlank'
             ? answers.map((answer) => ({ ...answer, isCorrect: true }))
-            : answers.map((answer, index) => ({
-                ...answer,
-                isCorrect: correctIndex === -1 ? index === 0 : index === correctIndex,
-            })),
+            : answers,
     }
 }
 
@@ -89,10 +87,6 @@ function buildQuestionPayload(draft) {
 
 function isFillInTheBlank(questionOrDraft) {
     return questionOrDraft?.questionType === 'FillInTheBlank'
-}
-
-function hasAnswerValue(value) {
-    return typeof value === 'string' ? value.trim().length > 0 : Boolean(value)
 }
 
 function summarizeTestQuestions(test, questions) {
@@ -136,6 +130,8 @@ async function enterExamFullscreen(element) {
         await target.requestFullscreen()
     } else if (target.webkitRequestFullscreen) {
         await target.webkitRequestFullscreen()
+    } else {
+        throw new Error('Trình duyệt này không hỗ trợ chế độ toàn màn hình.')
     }
 }
 
@@ -269,7 +265,6 @@ function App() {
     const {
         message: monitoringMessage,
         recordEvent: recordScreenMonitorEvent,
-        restart: restartScreenMonitoring,
         sessionId: monitoringSessionId,
         start: startScreenMonitoring,
         status: monitoringStatus,
@@ -295,7 +290,7 @@ function App() {
     }, [selectedAnswers, studentTest, studentTestMode])
 
     const isExamRunning = Boolean(studentTestMode === 'exam' && studentTest && !submitResult && studentTest.questions.length > 0)
-    const isExamLocked = Boolean(submitResult || (isExamRunning && (monitoringStatus !== 'active' || !isFullscreen)))
+    const isExamLocked = Boolean(timeLeft === 0 || saving || submitResult || (isExamRunning && (monitoringStatus !== 'active' || !isFullscreen)))
 
     const handleAuthFailure = useCallback((err) => {
         if (err?.status === 401) {
@@ -421,7 +416,7 @@ function App() {
                         .filter((question) => hasAnswerValue(selectedAnswers[question.id]))
                         .map((question) => ({
                             questionId: question.id,
-                            answerId: isFillInTheBlank(question) ? null : selectedAnswers[question.id],
+                            answerIds: isFillInTheBlank(question) ? null : selectedAnswers[question.id],
                             answerText: isFillInTheBlank(question) ? selectedAnswers[question.id] : null,
                         })),
                 }),
@@ -462,20 +457,6 @@ function App() {
             document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
         }
     }, [reportExamViolation, studentTestMode, submitResult, studentTest])
-
-    useEffect(() => {
-        if (studentTestMode !== 'exam' || !studentTest || submitResult || studentTest.questions.length === 0) return undefined
-
-        const timer = window.setTimeout(() => {
-            if (examShellRef.current) {
-                enterExamFullscreen(examShellRef.current).catch(() => {
-                    setError('Không thể bật toàn màn hình. Vui lòng cho phép trình duyệt.')
-                })
-            }
-        }, 120)
-
-        return () => window.clearTimeout(timer)
-    }, [studentTestMode, submitResult, studentTest])
 
     useEffect(() => {
         document.title = APP_NAME
@@ -523,21 +504,22 @@ function App() {
     }, [auth, loadOnlineClassData, loadStudents, loadTests])
 
     useEffect(() => {
-        if (studentTestMode !== 'exam' || !studentTest || submitResult || studentTest.questions.length === 0 || timeLeft === null) return undefined
+        if (studentTestMode !== 'exam' || !studentTest?.questions.length || !startedAt || submitResult) return undefined
 
-        if (timeLeft <= 0) {
-            const submitTimer = window.setTimeout(() => {
-                submitTest({ allowIncomplete: true, isTimeExpired: true })
-            }, 0)
-            return () => window.clearTimeout(submitTimer)
-        }
+        const deadline = startedAt.getTime() + (studentTest.durationMinutes || 30) * 60_000
+        const timer = window.setInterval(() => {
+            const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+            setTimeLeft(remaining)
+            if (remaining === 0) window.clearInterval(timer)
+        }, 250)
+        return () => window.clearInterval(timer)
+    }, [startedAt, studentTest, studentTestMode, submitResult])
 
-        const timer = window.setTimeout(() => {
-            setTimeLeft((current) => (current === null ? null : Math.max(0, current - 1)))
-        }, 1000)
-
+    useEffect(() => {
+        if (studentTestMode !== 'exam' || timeLeft !== 0 || submitResult) return undefined
+        const timer = window.setTimeout(() => submitTest({ allowIncomplete: true, isTimeExpired: true }), 0)
         return () => window.clearTimeout(timer)
-    }, [studentTestMode, submitResult, studentTest, submitTest, timeLeft])
+    }, [studentTestMode, submitResult, submitTest, timeLeft])
 
     async function handleLogin(event, credentials) {
         event.preventDefault()
@@ -641,8 +623,9 @@ function App() {
         try {
             const testId = forcedTestId
             await enterExamFullscreen(document.documentElement)
-            await startScreenMonitoring(testId)
             const data = await api(`/${testId}/take`)
+            if (!data.questions.length) throw new Error('Đề chưa có câu hỏi để bắt đầu làm bài.')
+            await startScreenMonitoring(testId)
             setStudentTest(data)
             setStudentTestMode('exam')
             setStartedAt(new Date())
@@ -652,9 +635,10 @@ function App() {
             setPendingTestId(null)
         } catch (err) {
             stopScreenStream()
+            await exitExamFullscreen().catch(() => {})
             setStudentTestMode(null)
             if (err?.name === 'NotAllowedError') {
-                setError('Cần bật toàn màn hình và chia sẻ màn hình để bắt đầu làm bài')
+                setError('Cần bật chế độ toàn màn hình để bắt đầu làm bài.')
             } else if (!handleAuthFailure(err)) {
                 setError(err.message)
             }
@@ -711,7 +695,13 @@ function App() {
     }
 
     function handleSubmitClick() {
-        if (!studentTest || isExamLocked) return
+        if (!studentTest) return
+        if (timeLeft === 0) {
+            setShowSubmitConfirm(false)
+            submitTest({ allowIncomplete: true, isTimeExpired: true })
+            return
+        }
+        if (isExamLocked) return
 
         if (answeredCount < studentTest.questions.length) {
             setShowSubmitConfirm(true)
@@ -722,7 +712,7 @@ function App() {
     }
 
     function confirmSubmitIncomplete() {
-        submitTest({ allowIncomplete: true })
+        submitTest({ allowIncomplete: true, isTimeExpired: timeLeft === 0 })
     }
 
     async function openAdminTest(testId, tab = 'settings') {
@@ -869,7 +859,7 @@ function App() {
             })
             setQuestionDraft(initialQuestionDraft())
             await loadTests()
-            await openAdminTest(adminTest.id)
+            await openAdminTest(adminTest.id, 'questions')
         } catch (err) {
             setError(err.message)
         } finally {
@@ -897,28 +887,31 @@ function App() {
         setError('')
 
         try {
-            for (const question of parsedData) {
-                const questionType = question.questionType || 'MultipleChoice'
-                const payload = {
-                    content: String(question.content || '').trim(),
-                    questionType,
+            const payload = parsedData.map((question, index) => {
+                if (!question || typeof question !== 'object') {
+                    throw new Error(`Câu ${index + 1} không hợp lệ.`)
+                }
+
+                return {
+                    content: String(question.content ?? '').trim(),
+                    questionType: question.questionType || 'MultipleChoice',
                     imageUrl: question.imageUrl || null,
-                    score: Number(question.score) || 1,
+                    score: Number(question.score ?? 1),
                     answers: Array.isArray(question.answers)
                         ? question.answers.map((answer) => ({
-                            content: String(answer.content || '').trim(),
-                            isCorrect: questionType === 'FillInTheBlank' || Boolean(answer.isCorrect),
+                            content: String(answer?.content ?? '').trim(),
+                            isCorrect: answer?.isCorrect === true,
                         }))
                         : [],
                 }
-                await api(`/${adminTest.id}/questions`, {
-                    method: 'POST',
-                    body: JSON.stringify(payload),
-                })
-            }
+            })
+            await api(`/${adminTest.id}/questions/batch`, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            })
             setJsonDraft('')
             await loadTests()
-            await openAdminTest(adminTest.id)
+            await openAdminTest(adminTest.id, 'questions')
         } catch (err) {
             setError(`Quá trình import bị gián đoạn: ${err.message}`)
         } finally {
@@ -970,9 +963,6 @@ function App() {
     function updateEditQuestionAnswer(index, field, value) {
         setEditQuestionDraft((current) => {
             const answers = current.answers.map((answer, answerIndex) => {
-                if (field === 'isCorrect') {
-                    return { ...answer, isCorrect: answerIndex === index }
-                }
                 return answerIndex === index ? { ...answer, [field]: value } : answer
             })
             return { ...current, answers }
@@ -996,15 +986,11 @@ function App() {
             const answers = nextAnswers.length >= 2
                 ? nextAnswers
                 : [...nextAnswers, { content: '', isCorrect: false }]
-            const correctIndex = answers.findIndex((item) => item.isCorrect)
 
             return {
                 ...current,
                 questionType,
-                answers: answers.map((answer, index) => ({
-                    ...answer,
-                    isCorrect: correctIndex === -1 ? index === 0 : index === correctIndex,
-                })),
+                answers,
             }
         })
     }
@@ -1023,9 +1009,6 @@ function App() {
             const answers = current.answers.filter((_, answerIndex) => answerIndex !== index)
             if (isFillInTheBlank(current)) {
                 return { ...current, answers: answers.map((answer) => ({ ...answer, isCorrect: true })) }
-            }
-            if (!answers.some((answer) => answer.isCorrect)) {
-                answers[0] = { ...answers[0], isCorrect: true }
             }
             return { ...current, answers }
         })
@@ -1412,9 +1395,6 @@ function App() {
     function updateDraftAnswer(index, field, value) {
         setQuestionDraft((current) => {
             const answers = current.answers.map((answer, answerIndex) => {
-                if (field === 'isCorrect') {
-                    return { ...answer, isCorrect: answerIndex === index }
-                }
                 return answerIndex === index ? { ...answer, [field]: value } : answer
             })
             return { ...current, answers }
@@ -1431,7 +1411,7 @@ function App() {
                 return {
                     ...current,
                     questionType,
-                    answers: nextAnswers.slice(0, Math.max(1, nextAnswers.length)).map((answer) => ({
+                    answers: nextAnswers.map((answer) => ({
                         ...answer,
                         isCorrect: true,
                     })),
@@ -1442,15 +1422,11 @@ function App() {
                 ? nextAnswers
                 : [...nextAnswers, { content: '', isCorrect: false }]
 
-            const correctIndex = answers.findIndex((item) => item.isCorrect)
 
             return {
                 ...current,
                 questionType,
-                answers: answers.map((answer, index) => ({
-                    ...answer,
-                    isCorrect: correctIndex === -1 ? index === 0 : index === correctIndex,
-                })),
+                answers,
             }
         })
     }
@@ -1485,15 +1461,12 @@ function App() {
             if (isFillInTheBlank(current)) {
                 return { ...current, answers: answers.map((answer) => ({ ...answer, isCorrect: true })) }
             }
-            if (!answers.some((answer) => answer.isCorrect)) {
-                answers[0] = { ...answers[0], isCorrect: true }
-            }
             return { ...current, answers }
         })
     }
 
     function updateFillBlankAnswer(questionId, value) {
-        if (isExamLocked) return
+        if (isExamLocked || submittingRef.current) return
         setSelectedAnswers((current) => ({
             ...current,
             [questionId]: value,
@@ -1501,10 +1474,10 @@ function App() {
     }
 
     function selectAnswer(questionId, answerId) {
-        if (isExamLocked) return
+        if (isExamLocked || submittingRef.current) return
         setSelectedAnswers((current) => ({
             ...current,
-            [questionId]: answerId,
+            [questionId]: toggleChoice(current[questionId] || [], answerId),
         }))
     }
 
@@ -1631,8 +1604,8 @@ function App() {
                 <header className="topbar">
                     <div className="brand-block">
                         <p className="eyebrow">{APP_NAME}</p>
-                        <h1>Làm bài tại Lớp học thầy Đạt</h1>
-                        <p className="subtitle">Chọn đề được giao và làm bài trong thời gian quy định.</p>
+                        <h1>Không gian học tập</h1>
+                        <p className="subtitle">Xem lớp học, luyện tập và làm các đề được giao.</p>
                     </div>
                     <div className="session-card">
                         <span className="role-chip student">Học sinh</span>
@@ -1690,9 +1663,8 @@ function App() {
                         markedQuestionIds={markedQuestionIds}
                         monitoringMessage={monitoringMessage}
                         monitoringStatus={monitoringStatus}
-                        onReenterFullscreen={() => enterExamFullscreen(examShellRef.current)}
+                        onReenterFullscreen={() => enterExamFullscreen(examShellRef.current).catch((err) => setError(err.message))}
                         onReset={resetStudentWork}
-                        onRestartScreenShare={restartScreenMonitoring}
                         onChangeFillBlankAnswer={updateFillBlankAnswer}
                         onSelectAnswer={selectAnswer}
                         onSubmit={handleSubmitClick}
@@ -1702,7 +1674,17 @@ function App() {
                         selectedAnswers={selectedAnswers}
                         studentTest={studentTest}
                         timeLeft={timeLeft}
-                    />
+                    >
+                        {showSubmitConfirm && (
+                            <SubmitConfirmDialog
+                                answeredCount={answeredCount}
+                                onCancel={() => setShowSubmitConfirm(false)}
+                                onConfirm={confirmSubmitIncomplete}
+                                questionCount={studentTest.questions.length}
+                                saving={saving}
+                            />
+                        )}
+                    </ExamFullscreenView>
                 )
             ) : (
                 <StudentView
@@ -1728,7 +1710,10 @@ function App() {
                     allowPracticeMode={pendingTest?.allowPracticeMode !== false}
                     loading={loading}
                     onCancel={cancelStartExam}
-                    onSelectExam={() => confirmStartExam()}
+                    onSelectExam={() => {
+                        setShowModeDialog(false)
+                        setShowMonitorDialog(true)
+                    }}
                     onSelectPractice={() => startPracticeMode()}
                     testName={pendingTest?.testName}
                 />
@@ -1740,16 +1725,6 @@ function App() {
                     onCancel={cancelStartExam}
                     onConfirm={() => confirmStartExam()}
                     testName={pendingTest?.testName}
-                />
-            )}
-
-            {showSubmitConfirm && studentTest && (
-                <SubmitConfirmDialog
-                    answeredCount={answeredCount}
-                    onCancel={() => setShowSubmitConfirm(false)}
-                    onConfirm={confirmSubmitIncomplete}
-                    questionCount={studentTest.questions.length}
-                    saving={saving}
                 />
             )}
 
@@ -1986,9 +1961,6 @@ function AdminDashboard({
 
     function handleSelectSection(sectionId) {
         onSetAdminSection(sectionId)
-        if (sectionId !== 'test-edit' && sectionId !== 'tests') {
-            // keep adminTest when switching away from test-edit
-        }
     }
 
     function handleOpenTest(testId) {
@@ -1999,8 +1971,8 @@ function AdminDashboard({
         <div className={`admin-dashboard theme-${theme}`}>
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <p className="eyebrow">{APP_NAME}</p>
-                    <strong>Bảng điều khiển thầy giáo</strong>
+                    <span className="education-monogram" aria-hidden="true">Đ</span>
+                    <div><strong>{APP_NAME}</strong><small>Khu vực giáo viên</small></div>
                 </div>
 
                 <nav aria-label="Menu thầy giáo" className="admin-nav">
@@ -2092,11 +2064,7 @@ function AdminDashboard({
                                     <strong>{onlineClass.isLive ? 'Live' : 'Tắt'}</strong>
                                 </article>
                             </div>
-                            <EmptyState
-                                marker="AD"
-                                text="Dùng menu bên trái để quản lý học sinh, tạo đề, thêm tài liệu PDF và mở lớp học online."
-                                title="Chào thầy giáo"
-                            />
+
                         </section>
                     )}
 
@@ -2353,7 +2321,7 @@ function AdminDashboard({
                                                     value={questionDraft.questionType}
                                                 >
                                                     <option value="MultipleChoice">Multiple choice</option>
-                                                    <option value="FillInTheBlank">Fill in the blank</option>
+                                                    <option value="FillInTheBlank">Điền khuyết</option>
                                                 </select>
                                             </div>
                                             <div className="form-row">
@@ -2396,8 +2364,8 @@ function AdminDashboard({
                                             <div className="answer-editor">
                                                 <label>
                                                     {isFillInTheBlank(questionDraft)
-                                                        ? 'Accepted answers / keywords'
-                                                        : 'Các đáp án, chọn một đáp án đúng'}
+                                                        ? 'Các đáp án được chấp nhận'
+                                                        : 'Các phương án (đánh dấu tất cả đáp án đúng)'}
                                                 </label>
                                                 {questionDraft.answers.map((answer, index) => (
                                                     <div className="answer-edit-row" key={index}>
@@ -2405,7 +2373,7 @@ function AdminDashboard({
                                                             onChange={(event) =>
                                                                 onUpdateDraftAnswer(index, 'content', event.target.value)
                                                             }
-                                                            placeholder={isFillInTheBlank(questionDraft) ? `Accepted answer ${index + 1}` : `Đáp án ${index + 1}`}
+                                                            placeholder={isFillInTheBlank(questionDraft) ? `Đáp án được chấp nhận ${index + 1}` : `Đáp án ${index + 1}`}
                                                             value={answer.content}
                                                         />
                                                         {!isFillInTheBlank(questionDraft) && (
@@ -2413,8 +2381,8 @@ function AdminDashboard({
                                                                 <input
                                                                     checked={answer.isCorrect}
                                                                     name="correct-answer"
-                                                                    onChange={() => onUpdateDraftAnswer(index, 'isCorrect', true)}
-                                                                    type="radio"
+                                                                    onChange={(event) => onUpdateDraftAnswer(index, 'isCorrect', event.target.checked)}
+                                                                    type="checkbox"
                                                                 />
                                                                 <span>Đúng</span>
                                                             </label>
@@ -2432,7 +2400,7 @@ function AdminDashboard({
                                             </div>
                                             <div className="action-row">
                                                 <button className="ghost-button" onClick={onAddDraftAnswer} type="button">
-                                                    {isFillInTheBlank(questionDraft) ? 'Add accepted answer' : 'Thêm đáp án'}
+                                                    {isFillInTheBlank(questionDraft) ? 'Thêm đáp án được chấp nhận' : 'Thêm đáp án'}
                                                 </button>
                                                 <button className="primary-button" disabled={saving} type="submit">
                                                     Lưu câu hỏi
@@ -2593,7 +2561,7 @@ function QuestionEditDialog({
                             value={draft.questionType}
                         >
                             <option value="MultipleChoice">Multiple choice</option>
-                            <option value="FillInTheBlank">Fill in the blank</option>
+                            <option value="FillInTheBlank">Điền khuyết</option>
                         </select>
                     </div>
 
@@ -2640,14 +2608,14 @@ function QuestionEditDialog({
                     <div className="answer-editor">
                         <label>
                             {isFillInTheBlank(draft)
-                                ? 'Accepted answers / keywords'
-                                : 'Các đáp án, chọn một đáp án đúng'}
+                                ? 'Các đáp án được chấp nhận'
+                                : 'Các phương án (đánh dấu tất cả đáp án đúng)'}
                         </label>
                         {draft.answers.map((answer, index) => (
                             <div className="answer-edit-row" key={answer.id || index}>
                                 <input
                                     onChange={(event) => onUpdateAnswer(index, 'content', event.target.value)}
-                                    placeholder={isFillInTheBlank(draft) ? `Accepted answer ${index + 1}` : `Đáp án ${index + 1}`}
+                                    placeholder={isFillInTheBlank(draft) ? `Đáp án được chấp nhận ${index + 1}` : `Đáp án ${index + 1}`}
                                     required
                                     value={answer.content}
                                 />
@@ -2656,8 +2624,8 @@ function QuestionEditDialog({
                                         <input
                                             checked={answer.isCorrect}
                                             name={`edit-correct-answer-${question.id}`}
-                                            onChange={() => onUpdateAnswer(index, 'isCorrect', true)}
-                                            type="radio"
+                                            onChange={(event) => onUpdateAnswer(index, 'isCorrect', event.target.checked)}
+                                            type="checkbox"
                                         />
                                         <span>Đúng</span>
                                     </label>
@@ -2677,7 +2645,7 @@ function QuestionEditDialog({
 
                 <div className="modal-actions question-edit-actions">
                     <button className="ghost-button" onClick={onAddAnswer} type="button">
-                        {isFillInTheBlank(draft) ? 'Add accepted answer' : 'Thêm đáp án'}
+                        {isFillInTheBlank(draft) ? 'Thêm đáp án được chấp nhận' : 'Thêm đáp án'}
                     </button>
                     <span className="question-edit-spacer" />
                     <button className="ghost-button" disabled={saving} onClick={onCancel} type="button">

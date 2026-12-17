@@ -6,6 +6,7 @@ import { QuestionContent } from './QuestionContent'
 export function ExamFullscreenView({
     answeredCount,
     auth,
+    children,
     error,
     examShellRef,
     formatDuration,
@@ -38,7 +39,7 @@ export function ExamFullscreenView({
                     <span>{auth.displayName}</span>
                 </div>
                 <div className="exam-fullscreen-meta">
-                    <span className={`monitor-pill ${monitoringStatus}`}>{getMonitorStatusText(monitoringStatus)}</span>
+                    {!submitResult && <span className={`monitor-pill ${monitoringStatus}`}>{getMonitorStatusText(monitoringStatus)}</span>}
                     <span className={`timer-pill ${timeLeft !== null && timeLeft <= 60 && !submitResult ? 'danger' : ''}`}>
                         {submitResult ? 'Đã nộp bài' : formatDuration(timeLeft)}
                     </span>
@@ -115,27 +116,29 @@ export function ExamFullscreenView({
                                         className="fill-blank-input"
                                         disabled={isExamLocked}
                                         onChange={(event) => onChangeFillBlankAnswer?.(question.id, event.target.value)}
-                                        placeholder="Type your answer"
+                                        aria-label={`Đáp án câu ${index + 1}`}
+                                        placeholder="Nhập câu trả lời"
                                         value={selectedAnswers[question.id] || ''}
                                     />
                                 ) : (
-                                    <div className="answer-grid">
+                                    <fieldset className="answer-grid choice-fieldset">
+                                        <legend>Chọn tất cả đáp án bạn cho là đúng.</legend>
                                         {question.answers.map((answer) => (
                                             <label
-                                                className={`answer-option ${selectedAnswers[question.id] === answer.id ? 'selected' : ''}`}
+                                                className={`answer-option ${(selectedAnswers[question.id] || []).includes(answer.id) ? 'selected' : ''}`}
                                                 key={answer.id}
                                             >
                                                 <input
-                                                    checked={selectedAnswers[question.id] === answer.id}
+                                                    checked={(selectedAnswers[question.id] || []).includes(answer.id)}
                                                     disabled={isExamLocked}
                                                     name={question.id}
                                                     onChange={() => onSelectAnswer(question.id, answer.id)}
-                                                    type="radio"
+                                                    type="checkbox"
                                                 />
                                                 <span className="answer-text"><MathText text={answer.content} /></span>
                                             </label>
                                         ))}
-                                    </div>
+                                    </fieldset>
                                 )}
                             </article>
                         ))}
@@ -151,10 +154,10 @@ export function ExamFullscreenView({
                         </>
                     ) : (
                         <>
-                            Đã chọn <strong>{answeredCount}</strong> / {studentTest.questions.length} câu
+                            Đã trả lời <strong>{answeredCount}</strong> / {studentTest.questions.length} câu
                         </>
                     )}
-                    {monitoringMessage && <span className="monitor-note"> · {monitoringMessage}</span>}
+                    {!submitResult && monitoringMessage && <span className="monitor-note"> · {monitoringMessage}</span>}
                 </div>
                 <div className="button-row">
                     {(submitResult || isExamRunning) && (
@@ -165,7 +168,7 @@ export function ExamFullscreenView({
                     {!submitResult && (
                         <button
                             className="primary-button"
-                            disabled={saving || isExamLocked || studentTest.questions.length === 0}
+                            disabled={saving || (isExamLocked && timeLeft !== 0) || studentTest.questions.length === 0}
                             onClick={onSubmit}
                             type="button"
                         >
@@ -174,6 +177,7 @@ export function ExamFullscreenView({
                     )}
                 </div>
             </footer>
+            {children}
         </div>
     )
 }
@@ -238,7 +242,7 @@ function TestResultView({ formatDuration, formatScore, markedQuestionIds = [], r
 
             <div className="result-review-head">
                 <div>
-                    <p className="eyebrow">Review chi tiết</p>
+                    <p className="eyebrow">Xem lại bài làm</p>
                     <h3>Đáp án từng câu</h3>
                 </div>
                 <span className={result.isTimeExpired ? 'result-badge warning' : 'result-badge'}>
@@ -268,6 +272,8 @@ function TestResultView({ formatDuration, formatScore, markedQuestionIds = [], r
                     // Bước 4: ghép kết quả backend với câu hỏi gốc để lấy lại danh sách đáp án.
                     const question = questionsById.get(item.questionId)
                     const answers = question?.answers || []
+                    const selectedIds = item.selectedAnswerIds ?? [item.selectedAnswerId].filter(Boolean)
+                    const correctIds = item.correctAnswerIds ?? [item.correctAnswerId].filter(Boolean)
                     const isMarked = markedQuestionSet.has(item.questionId)
                     const originalIndex = resultIndexByQuestionId.get(item.questionId) ?? 0
 
@@ -292,21 +298,23 @@ function TestResultView({ formatDuration, formatScore, markedQuestionIds = [], r
 
                             {answers.length === 0 ? (
                                 <div className="fill-blank-review">
-                                    <span>Your answer: <strong>{item.selectedAnswerText || 'No answer'}</strong></span>
-                                    <span>Accepted answer: <strong>{item.correctAnswerText || 'Not available'}</strong></span>
+                                    <span>Câu trả lời của bạn <strong>{item.selectedAnswerText || 'Chưa trả lời'}</strong></span>
+                                    <span>Đáp án được chấp nhận <strong>{item.correctAnswerTexts?.join(' / ') || item.correctAnswerText || '—'}</strong></span>
                                 </div>
                             ) : (
                                 <div className="answer-grid review-answer-grid">
                                     {answers.map((answer, answerIndex) => {
-                                        const answerState = getReviewAnswerState(answer.id, item)
+                                        const isSelected = selectedIds.includes(answer.id)
+                                        const isCorrect = correctIds.includes(answer.id)
+                                        const answerState = isCorrect ? 'correct-answer' : isSelected ? 'wrong-answer' : ''
                                         return (
                                             <div className={`answer-option review-answer ${answerState}`} key={answer.id}>
                                                 <span className="answer-marker">{getAnswerLabel(answerIndex)}</span>
                                                 <span className="answer-text"><MathText text={answer.content} /></span>
-                                                {answer.id === item.selectedAnswerId && (
+                                                {isSelected && (
                                                     <span className="answer-status">Bạn chọn</span>
                                                 )}
-                                                {answer.id === item.correctAnswerId && (
+                                                {isCorrect && (
                                                     <span className="answer-status correct-label">Đáp án đúng</span>
                                                 )}
                                             </div>
@@ -315,7 +323,7 @@ function TestResultView({ formatDuration, formatScore, markedQuestionIds = [], r
                                 </div>
                             )}
 
-                            {!item.selectedAnswerId && (
+                            {answers.length > 0 && selectedIds.length === 0 && (
                                 <p className="unanswered-note">Bạn chưa chọn đáp án cho câu này.</p>
                             )}
                         </article>
@@ -324,13 +332,6 @@ function TestResultView({ formatDuration, formatScore, markedQuestionIds = [], r
             </div>
         </section>
     )
-}
-
-function getReviewAnswerState(answerId, resultItem) {
-    if (answerId === resultItem.correctAnswerId) return 'correct-answer'
-    if (answerId === resultItem.selectedAnswerId && !resultItem.isCorrect) return 'wrong-answer'
-    if (answerId === resultItem.selectedAnswerId) return 'selected-answer'
-    return ''
 }
 
 function getAnswerLabel(index) {

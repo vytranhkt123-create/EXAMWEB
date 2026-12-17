@@ -113,8 +113,11 @@ namespace ExamWeb.Application.DTO.Tests
         public string QuestionId { get; set; } = string.Empty;
         public string QuestionContent { get; set; } = string.Empty;
         public string? SelectedAnswerId { get; set; }
+        public List<string> SelectedAnswerIds { get; set; } = new();
         public string? SelectedAnswerText { get; set; }
         public string? CorrectAnswerId { get; set; }
+        public List<string> CorrectAnswerIds { get; set; } = new();
+        public List<string> CorrectAnswerTexts { get; set; } = new();
         public string? CorrectAnswerText { get; set; }
         public bool IsCorrect { get; set; }
         public decimal ScoreEarned { get; set; }

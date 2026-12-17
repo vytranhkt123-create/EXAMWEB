@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ARENA_PHASES, useArenaSocket } from '../../hooks/useArenaSocket'
 import { MathText } from '../MathText'
+import { toggleChoice } from '../../utils/answers'
 
 const FEEDBACK_DELAY_MS = 3000
 
@@ -54,7 +55,8 @@ export function StudentArena({
     const [answerFeedback, setAnswerFeedback] = useState(null)
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0)
     const [waitingForOthers, setWaitingForOthers] = useState(false)
-    const handledFeedbackKeyRef = useRef('')
+    const [choices, setChoices] = useState([])
+    const [answerText, setAnswerText] = useState('')
 
     const {
         isConnected,
@@ -87,12 +89,13 @@ export function StudentArena({
             const isFinished = Boolean(currentPlayer?.isFinished || safeIndex >= totalQuestions)
 
             setCurrentQuestionIndex(safeIndex)
-            setWaitingForOthers(isFinished || phase === ARENA_PHASES.WAITING_FOR_OTHERS)
+            setWaitingForOthers((isFinished || phase === ARENA_PHASES.WAITING_FOR_OTHERS) && !currentPlayer?.hasAnswered)
 
             if (!isFinished && !currentPlayer?.hasAnswered) {
                 setIsAnswering(true)
                 setAnswerFeedback(null)
-                handledFeedbackKeyRef.current = ''
+                setChoices([])
+                setAnswerText('')
             }
         }, 0)
 
@@ -135,7 +138,6 @@ export function StudentArena({
         const nextIndex = currentQuestionIndex + 1
 
         setAnswerFeedback(null)
-        handledFeedbackKeyRef.current = ''
 
         if (nextIndex >= totalQuestions) {
             setCurrentQuestionIndex(nextIndex)
@@ -152,31 +154,23 @@ export function StudentArena({
     }, [currentQuestionIndex, requestStudentQuestion, totalQuestions])
 
     useEffect(() => {
-        const hasServerFeedback = currentPlayer?.selectedAnswerId &&
+        const hasServerFeedback = currentPlayer?.hasAnswered &&
             typeof currentPlayer.lastAnswerCorrect === 'boolean' &&
             currentPlayer.currentQuestionIndex === currentQuestionIndex
 
         if (!hasServerFeedback) return undefined
 
-        const feedbackKey = [
-            currentQuestionIndex,
-            currentPlayer.selectedAnswerId,
-            currentPlayer.lastAnswerCorrect,
-            currentPlayer.scoreDelta,
-        ].join(':')
-
-        if (handledFeedbackKeyRef.current === feedbackKey) return undefined
-        handledFeedbackKeyRef.current = feedbackKey
-
         const nextFeedback = {
             isPending: false,
-            selectedAnswerId: currentPlayer.selectedAnswerId,
+            selectedAnswerIds: currentPlayer.selectedAnswerIds,
+            selectedAnswerText: currentPlayer.selectedAnswerText,
+            correctAnswerIds: currentPlayer.correctAnswerIds,
+            correctAnswerTexts: currentPlayer.correctAnswerTexts,
             isCorrect: currentPlayer.lastAnswerCorrect,
             scoreDelta: currentPlayer.scoreDelta || 0,
             speedBonus: currentPlayer.speedBonus || 0,
             streakBonus: currentPlayer.streakBonus || 0,
             streak: currentPlayer.streak || 0,
-            rank: currentPlayer.rank || null,
         }
 
         const showFeedbackTimer = window.setTimeout(() => {
@@ -193,9 +187,12 @@ export function StudentArena({
     }, [
         currentPlayer?.currentQuestionIndex,
         currentPlayer?.lastAnswerCorrect,
-        currentPlayer?.rank,
+        currentPlayer?.hasAnswered,
+        currentPlayer?.correctAnswerIds,
+        currentPlayer?.correctAnswerTexts,
         currentPlayer?.scoreDelta,
-        currentPlayer?.selectedAnswerId,
+        currentPlayer?.selectedAnswerIds,
+        currentPlayer?.selectedAnswerText,
         currentPlayer?.speedBonus,
         currentPlayer?.streak,
         currentPlayer?.streakBonus,
@@ -207,13 +204,8 @@ export function StudentArena({
     const questionRemainingMs = getRemainingMs(roomState?.questionEndsAt, now)
     const questionDurationMs = Math.max(1, Number(roomState?.questionDurationSeconds || 20) * 1000)
     const timePercent = Math.max(0, Math.min(100, (questionRemainingMs / questionDurationMs) * 100))
-    const selectedAnswerId = answerFeedback?.selectedAnswerId || currentPlayer?.selectedAnswerId
-    const selectedAnswer = useMemo(
-        () => currentQuestion?.answers?.find((answer) => answer.id === selectedAnswerId) || null,
-        [currentQuestion?.answers, selectedAnswerId],
-    )
-    const correctAnswer = currentQuestion?.answers?.find((answer) => answer.isCorrect)
-
+    const isFillBlank = currentQuestion?.questionType === 'FillInTheBlank'
+    const selectedIds = answerFeedback?.selectedAnswerIds ?? choices
     const handleJoin = (event) => {
         event.preventDefault()
         const normalizedPin = pin.trim()
@@ -231,25 +223,18 @@ export function StudentArena({
         }
     }
 
-    const handleAnswerSelect = (answer) => {
-        if (!answer?.id || !isAnswering || answerFeedback || waitingForOthers) return
+    const handleAnswerSubmit = (event) => {
+        event.preventDefault()
+        if (!currentQuestion || !isAnswering || answerFeedback || waitingForOthers) return
 
-        setIsAnswering(false)
-        setAnswerFeedback({
-            isPending: true,
-            selectedAnswerId: answer.id,
-            isCorrect: null,
-            scoreDelta: 0,
-            speedBonus: 0,
-            streakBonus: 0,
-            streak: currentPlayer?.streak || 0,
-            rank: myRank,
-        })
+        const trimmedText = answerText.trim()
+        if (isFillBlank ? !trimmedText : choices.length === 0) return
 
-        const sent = submitAnswer(answer.id, currentQuestionIndex)
-        if (!sent) {
-            setIsAnswering(true)
-            setAnswerFeedback(null)
+        const sent = submitAnswer(isFillBlank ? { answerText: trimmedText } : { answerIds: choices }, currentQuestionIndex)
+        if (sent) {
+            setError(null)
+            setIsAnswering(false)
+            setAnswerFeedback({ isPending: true, selectedAnswerIds: choices })
         }
     }
 
@@ -377,8 +362,8 @@ export function StudentArena({
     }
 
     const showWaitingForOthers = waitingForOthers ||
-        phase === ARENA_PHASES.WAITING_FOR_OTHERS ||
-        (currentPlayer?.isFinished && !answerFeedback)
+        (phase === ARENA_PHASES.WAITING_FOR_OTHERS && !currentPlayer?.hasAnswered) ||
+        (currentPlayer?.isFinished && !currentPlayer?.hasAnswered)
 
     if (showWaitingForOthers) {
         return (
@@ -408,7 +393,7 @@ export function StudentArena({
         ? answerFeedback.isCorrect ? 'correct' : 'wrong'
         : ''
     const flashClass = feedbackClass ? `arena-flash-${feedbackClass}` : ''
-    const answerLocked = !isAnswering || Boolean(answerFeedback)
+    const answerLocked = !isConnected || !currentQuestion || !isAnswering || Boolean(answerFeedback)
 
     return (
         <main className={`arena-player-shell arena-game-stage ${flashClass}`}>
@@ -445,37 +430,62 @@ export function StudentArena({
                 )}
             </section>
 
-            <section className="arena-answer-grid" aria-label="Các đáp án">
-                {(currentQuestion?.answers || []).map((answer, index) => {
-                    const theme = ANSWER_THEMES[index % ANSWER_THEMES.length]
-                    const selected = answer.id === selectedAnswerId
-                    const showCorrect = feedbackIsFinal && answer.isCorrect
-                    const showWrong = feedbackIsFinal && selected && !answerFeedback.isCorrect
+            <form className="arena-answer-form" onSubmit={handleAnswerSubmit}>
+                {isFillBlank ? (
+                    <input
+                        aria-label="Câu trả lời"
+                        className="fill-blank-input"
+                        disabled={answerLocked}
+                        onChange={(event) => setAnswerText(event.target.value)}
+                        placeholder="Nhập câu trả lời"
+                        value={answerText}
+                    />
+                ) : (
+                    <>
+                        <p className="arena-choice-hint">Chọn tất cả đáp án bạn cho là đúng.</p>
+                        <div className="arena-answer-grid" aria-label="Các đáp án" role="group">
+                            {(currentQuestion?.answers || []).map((answer, index) => {
+                                const theme = ANSWER_THEMES[index % ANSWER_THEMES.length]
+                                const selected = selectedIds.includes(answer.id)
+                                const showCorrect = feedbackIsFinal && answerFeedback.correctAnswerIds?.includes(answer.id)
+                                const showWrong = feedbackIsFinal && selected && !showCorrect
 
-                    return (
-                        <button
-                            className={[
-                                'arena-answer-card',
-                                `theme-${theme.key}`,
-                                selected ? 'selected' : '',
-                                showCorrect ? 'is-correct' : '',
-                                showWrong ? 'is-wrong' : '',
-                                answerLocked ? 'is-locked' : '',
-                            ].filter(Boolean).join(' ')}
-                            disabled={answerLocked}
-                            key={answer.id}
-                            onClick={() => handleAnswerSelect(answer)}
-                            type="button"
-                        >
-                            <span className="arena-answer-symbol">{theme.symbol}</span>
-                            <span className="arena-answer-copy">
-                                <MathText text={answer.content} />
-                            </span>
-                        </button>
-                    )
-                })}
-            </section>
-
+                                return (
+                                    <button
+                                        aria-pressed={selected}
+                                        className={[
+                                            'arena-answer-card',
+                                            `theme-${theme.key}`,
+                                            selected ? 'selected' : '',
+                                            showCorrect ? 'is-correct' : '',
+                                            showWrong ? 'is-wrong' : '',
+                                            answerLocked ? 'is-locked' : '',
+                                        ].filter(Boolean).join(' ')}
+                                        disabled={answerLocked}
+                                        key={answer.id}
+                                        onClick={() => setChoices((current) => toggleChoice(current, answer.id))}
+                                        type="button"
+                                    >
+                                        <span className="arena-answer-symbol" aria-hidden="true">{theme.label}</span>
+                                        <span className="arena-answer-copy"><MathText text={answer.content} /></span>
+                                        {showCorrect && <span className="answer-status">Đúng</span>}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </>
+                )}
+                {!answerFeedback && (
+                    <button
+                        className="arena-primary-btn"
+                        disabled={answerLocked || (isFillBlank ? !answerText.trim() : choices.length === 0)}
+                        type="submit"
+                    >
+                        Gửi câu trả lời
+                    </button>
+                )}
+            </form>
+            {error && <p className="arena-alert" role="alert">{error}</p>}
             {answerFeedback && (
                 <section className={`arena-answer-feedback ${answerFeedback.isPending ? 'pending' : feedbackClass}`} aria-live="polite">
                     <span>
@@ -495,12 +505,11 @@ export function StudentArena({
                     <div className="arena-bonus-row">
                         <small>Streak {answerFeedback.streak || 0}</small>
                         <small>Speed +{formatScore(answerFeedback.speedBonus)}</small>
-                        {answerFeedback.rank && <small>Hạng #{answerFeedback.rank}</small>}
+                        {myRank && <small>Hạng #{myRank}</small>}
                     </div>
-                    {feedbackIsFinal && (
+                    {feedbackIsFinal && isFillBlank && (
                         <small className="arena-feedback-note">
-                            {selectedAnswer ? `Bạn chọn: ${selectedAnswer.content}` : 'Đã gửi câu trả lời'}
-                            {!answerFeedback.isCorrect && correctAnswer ? ` · Đáp án đúng: ${correctAnswer.content}` : ''}
+                            Đáp án được chấp nhận {answerFeedback.correctAnswerTexts?.join(' / ')}
                         </small>
                     )}
                 </section>

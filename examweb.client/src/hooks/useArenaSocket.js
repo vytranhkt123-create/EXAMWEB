@@ -126,9 +126,9 @@ export function useArenaSocket() {
         return sendSocketMessage('NextQuestion')
     }, [sendSocketMessage])
 
-    const submitAnswer = useCallback((answerId, questionIndex = null) => {
+    const submitAnswer = useCallback((answer, questionIndex = null) => {
         return sendSocketMessage('SubmitAnswer', {
-            answerId,
+            ...answer,
             ...(Number.isInteger(questionIndex) ? { questionIndex } : {}),
         })
     }, [sendSocketMessage])
@@ -229,7 +229,10 @@ export function useArenaSocket() {
                             currentPlayer: isCurrentPlayer
                                 ? {
                                     hasAnswered: true,
-                                    selectedAnswerId: payload.selectedAnswerId,
+                                    selectedAnswerIds: payload.selectedAnswerIds ?? [payload.selectedAnswerId].filter(Boolean),
+                                    selectedAnswerText: payload.selectedAnswerText,
+                                    correctAnswerIds: payload.correctAnswerIds,
+                                    correctAnswerTexts: payload.correctAnswerTexts,
                                     lastAnswerCorrect: payload.isCorrect,
                                     score: payload.score,
                                     scoreDelta: payload.scoreDelta,

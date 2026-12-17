@@ -30,7 +30,8 @@ namespace ExamWeb.Server.Services
         public bool IsHost { get; set; } = false;
         public bool IsConnected { get; set; } = true;
         public bool HasAnswered { get; set; } = false;
-        public string? SelectedAnswerId { get; set; }
+        public string[] SelectedAnswerIds { get; set; } = [];
+        public string? SelectedAnswerText { get; set; }
         public int ScoreDelta { get; set; } = 0;
         public bool? LastAnswerCorrect { get; set; }
         public int Streak { get; set; } = 0;
@@ -46,7 +47,6 @@ namespace ExamWeb.Server.Services
     public class ArenaPlayerQuestionResult
     {
         public int QuestionIndex { get; set; }
-        public string AnswerId { get; set; } = string.Empty;
         public bool IsCorrect { get; set; }
         public int ScoreDelta { get; set; }
         public int SpeedBonus { get; set; }

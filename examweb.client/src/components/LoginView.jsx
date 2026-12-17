@@ -34,36 +34,32 @@ export function LoginView({ error, loading, onLogin }) {
         credentials.email.trim().length > 0 && credentials.password.length > 0 && !loading
 
     return (
-        <main className="login-page modern-login">
-            <section className="login-ambient" aria-hidden="true">
-                <span className="login-orbit orbit-a" />
-                <span className="login-orbit orbit-b" />
-                <span className="login-orbit orbit-c" />
-                <div className="login-preview-shell">
-                    <div className="login-preview-topbar">
-                        <span />
-                        <span />
-                        <span />
+        <main className="education-login">
+            <section className="education-cover" aria-labelledby="education-cover-title">
+                <div className="education-cover-brand">
+                    <span className="education-monogram" aria-hidden="true">Đ</span>
+                    <strong>{APP_NAME}</strong>
+                </div>
+                <div className="education-cover-copy">
+                    <h2 id="education-cover-title">Không gian học tập trực tuyến</h2>
+                    <p>Vào lớp, xem tài liệu, luyện tập và làm bài kiểm tra cùng thầy Đạt.</p>
+                </div>
+                <div className="education-cover-art" aria-hidden="true">
+                    <div className="education-page education-page-back" />
+                    <div className="education-page education-page-front">
+                        <span className="education-page-heading" />
+                        <span className="education-page-line" />
+                        <span className="education-page-line short" />
+                        <div className="education-page-options"><i /><i /><i /><i /></div>
                     </div>
-                    <div className="login-preview-grid">
-                        <div className="login-preview-tile large" />
-                        <div className="login-preview-tile warning" />
-                        <div className="login-preview-tile success" />
-                        <div className="login-preview-tile wide" />
-                    </div>
+                    <div className="education-cover-check">✓</div>
                 </div>
             </section>
 
-            <section className="login-glass-panel" aria-label="Sign in">
-                <div className="login-wordmark">
-                    <span className="login-logo-mark">Đ</span>
-                    <strong>{APP_NAME}</strong>
-                </div>
-
+            <section className="education-login-panel" aria-labelledby="education-signin-title">
                 <header className="login-form-header">
-                    <p className="login-brand-eyebrow">ĐĂNG NHẬP</p>
-                    
-                    <span>Sử dụng tài khoản do thầy giáo cấp.</span>
+                    <h1 id="education-signin-title">Đăng nhập</h1>
+                    <p>Sử dụng tài khoản do thầy giáo cấp.</p>
                 </header>
 
                 {(visibleError || (touched && !canSubmit && !loading)) && (

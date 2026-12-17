@@ -110,7 +110,8 @@ export function parsePositiveInteger(value, fallback) {
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
 }
 
-export const API_BASE_URL = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL)
+const defaultApiBaseUrl = import.meta.env.DEV ? window.location.origin : DEFAULT_API_BASE_URL
+export const API_BASE_URL = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl)
 export const RTC_ICE_SERVERS = buildRtcIceServers({
     explicitIceServers: import.meta.env.VITE_RTC_ICE_SERVERS,
     turnCredential: import.meta.env.VITE_RTC_TURN_CREDENTIAL,

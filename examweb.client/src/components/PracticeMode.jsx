@@ -3,6 +3,7 @@ import { APP_NAME } from '../config/appConfig'
 import { explainQuestionWithAI } from '../services/api'
 import { MathText } from './MathText'
 import { QuestionContent } from './QuestionContent'
+import { toggleChoice } from '../utils/answers'
 
 const AUTO_ADVANCE_OPTIONS = [
     { label: 'Không', value: 0 },
@@ -24,13 +25,14 @@ export function PracticeMode({
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0)
     const [selectedAnswers, setSelectedAnswers] = useState({})
     const [fillBlankDrafts, setFillBlankDrafts] = useState({})
-    const [checkedFillBlankQuestionIds, setCheckedFillBlankQuestionIds] = useState([])
+    const [choiceDrafts, setChoiceDrafts] = useState({})
     const [autoAdvanceDelaySeconds, setAutoAdvanceDelaySeconds] = useState(0)
     const [isFinished, setIsFinished] = useState(false)
     const [aiExplanation, setAiExplanation] = useState(null)
     const [isExplaining, setIsExplaining] = useState(false)
     const [explainError, setExplainError] = useState('')
     const autoAdvanceTimeoutRef = useRef(null)
+    const explanationRequestRef = useRef(null)
 
     const clearAutoAdvanceTimeout = useCallback(() => {
         if (autoAdvanceTimeoutRef.current) {
@@ -45,21 +47,19 @@ export function PracticeMode({
 
     // Bước UX: chuyển câu thì xóa giải thích AI của câu trước.
     function clearQuestionExplanation() {
+        explanationRequestRef.current = null
         setAiExplanation(null)
         setIsExplaining(false)
         setExplainError('')
     }
 
     const currentQuestion = questions[currentQuestionIndex]
-    const selectedAnswerId = currentQuestion ? selectedAnswers[currentQuestion.id] : null
-    const selectedAnswer = currentQuestion?.answers.find((answer) => answer.id === selectedAnswerId)
+    const selectedValue = currentQuestion ? selectedAnswers[currentQuestion.id] : undefined
     const currentQuestionIsFillBlank = isFillInTheBlank(currentQuestion)
-    const isCurrentQuestionLocked = currentQuestionIsFillBlank
-        ? checkedFillBlankQuestionIds.includes(currentQuestion.id)
-        : Boolean(selectedAnswerId)
-    const isCurrentQuestionCorrect = currentQuestionIsFillBlank
-        ? isFillBlankAnswerCorrect(currentQuestion, selectedAnswerId)
-        : selectedAnswer?.isCorrect
+    const isCurrentQuestionLocked = selectedValue !== undefined
+    const draftChoices = choiceDrafts[currentQuestion?.id] || []
+    const draftText = fillBlankDrafts[currentQuestion?.id] || ''
+    const isCurrentQuestionCorrect = isCurrentQuestionLocked && isPracticeAnswerCorrect(currentQuestion, selectedValue)
     const isCurrentQuestionMarked = currentQuestion ? markedQuestionIds.includes(currentQuestion.id) : false
 
     const summary = useMemo(() => {
@@ -79,75 +79,28 @@ export function PracticeMode({
 
     function selectAnswer(answerId) {
         if (!currentQuestion || isCurrentQuestionLocked || isFinished) return
-
-        clearAutoAdvanceTimeout()
-        const selectedQuestionIndex = currentQuestionIndex
-
-        setSelectedAnswers((current) => ({
+        setChoiceDrafts((current) => ({
             ...current,
-            [currentQuestion.id]: answerId,
+            [currentQuestion.id]: toggleChoice(current[currentQuestion.id] || [], answerId),
         }))
-
-        if (autoAdvanceDelaySeconds > 0) {
-            autoAdvanceTimeoutRef.current = window.setTimeout(() => {
-                autoAdvanceTimeoutRef.current = null
-                clearQuestionExplanation()
-                if (selectedQuestionIndex >= totalQuestions - 1) {
-                    setIsFinished(true)
-                    return
-                }
-
-                setCurrentQuestionIndex((current) => {
-                    if (current !== selectedQuestionIndex) return current
-                    return current + 1
-                })
-            }, autoAdvanceDelaySeconds * 1000)
-        }
     }
 
-    function updateFillBlankDraft(value) {
+    function checkAnswer(event) {
+        event.preventDefault()
         if (!currentQuestion || isCurrentQuestionLocked || isFinished) return
-        setFillBlankDrafts((current) => ({
-            ...current,
-            [currentQuestion.id]: value,
-        }))
-    }
 
-    function checkFillBlankAnswer() {
-        if (!currentQuestion || !currentQuestionIsFillBlank || isCurrentQuestionLocked || isFinished) return
-        const answerText = (fillBlankDrafts[currentQuestion.id] || '').trim()
-        if (!answerText) return
+        const choice = currentQuestionIsFillBlank ? draftText.trim() : draftChoices
+        if (!choice.length) return
 
+        setSelectedAnswers((current) => ({ ...current, [currentQuestion.id]: choice }))
         clearAutoAdvanceTimeout()
-        const selectedQuestionIndex = currentQuestionIndex
-        setSelectedAnswers((current) => ({
-            ...current,
-            [currentQuestion.id]: answerText,
-        }))
-        setCheckedFillBlankQuestionIds((current) =>
-            current.includes(currentQuestion.id) ? current : [...current, currentQuestion.id],
-        )
-
         if (autoAdvanceDelaySeconds > 0) {
-            autoAdvanceTimeoutRef.current = window.setTimeout(() => {
-                autoAdvanceTimeoutRef.current = null
-                clearQuestionExplanation()
-                if (selectedQuestionIndex >= totalQuestions - 1) {
-                    setIsFinished(true)
-                    return
-                }
-
-                setCurrentQuestionIndex((current) => {
-                    if (current !== selectedQuestionIndex) return current
-                    return current + 1
-                })
-            }, autoAdvanceDelaySeconds * 1000)
+            autoAdvanceTimeoutRef.current = window.setTimeout(goNext, autoAdvanceDelaySeconds * 1000)
         }
     }
 
     function goNext() {
         clearAutoAdvanceTimeout()
-        if (!isCurrentQuestionLocked) return
 
         if (currentQuestionIndex >= totalQuestions - 1) {
             setIsFinished(true)
@@ -159,7 +112,11 @@ export function PracticeMode({
     }
 
     async function handleExplainWithAI() {
-        if (!currentQuestion || !selectedAnswerId || selectedAnswer?.isCorrect || isExplaining) return
+        if (!currentQuestion || !Array.isArray(selectedValue) || isCurrentQuestionCorrect || isExplaining) return
+
+        clearAutoAdvanceTimeout()
+        const request = Symbol()
+        explanationRequestRef.current = request
 
         setIsExplaining(true)
         setExplainError('')
@@ -169,13 +126,13 @@ export function PracticeMode({
             const response = await explainQuestionWithAI(
                 studentTest.id,
                 currentQuestion.id,
-                selectedAnswerId,
+                selectedValue,
             )
-            setAiExplanation(response?.explanation || '')
+            if (explanationRequestRef.current === request) setAiExplanation(response?.explanation || '')
         } catch (err) {
-            setExplainError(err.message || 'Không thể lấy giải thích từ AI')
+            if (explanationRequestRef.current === request) setExplainError(err.message || 'Không thể lấy giải thích từ AI')
         } finally {
-            setIsExplaining(false)
+            if (explanationRequestRef.current === request) setIsExplaining(false)
         }
     }
 
@@ -185,7 +142,7 @@ export function PracticeMode({
         setCurrentQuestionIndex(0)
         setSelectedAnswers({})
         setFillBlankDrafts({})
-        setCheckedFillBlankQuestionIds([])
+        setChoiceDrafts({})
         setIsFinished(false)
     }
 
@@ -223,7 +180,7 @@ export function PracticeMode({
         )
     }
 
-    const progressPercent = Math.round(((currentQuestionIndex + 1) / totalQuestions) * 100)
+    const progressPercent = Math.round((Object.keys(selectedAnswers).length / totalQuestions) * 100)
 
     return (
         <section className="practice-shell">
@@ -264,64 +221,61 @@ export function PracticeMode({
                     </div>
                     <QuestionContent imageUrl={currentQuestion.imageUrl} text={currentQuestion.content} />
 
-                    {currentQuestionIsFillBlank ? (
-                        <div className="fill-blank-practice">
+                    <form className="practice-answer-form" onSubmit={checkAnswer}>
+                        {currentQuestionIsFillBlank ? (
                             <input
+                                aria-label="Câu trả lời"
                                 className="fill-blank-input"
                                 disabled={isCurrentQuestionLocked}
-                                onChange={(event) => updateFillBlankDraft(event.target.value)}
-                                placeholder="Type your answer"
-                                value={fillBlankDrafts[currentQuestion.id] || ''}
+                                onChange={(event) => {
+                                    const value = event.target.value
+                                    setFillBlankDrafts((current) => ({ ...current, [currentQuestion.id]: value }))
+                                }}
+                                placeholder="Nhập câu trả lời"
+                                value={draftText}
                             />
+                        ) : (
+                            <fieldset className="answer-grid choice-fieldset practice-answer-grid" disabled={isCurrentQuestionLocked}>
+                                <legend>Chọn tất cả đáp án bạn cho là đúng.</legend>
+                                {currentQuestion.answers.map((answer) => {
+                                    const selected = draftChoices.includes(answer.id)
+                                    const answerState = isCurrentQuestionLocked ? getPracticeAnswerState(answer, selectedValue) : ''
+                                    return (
+                                        <label className={`answer-option ${selected ? 'selected' : ''} ${answerState}`} key={answer.id}>
+                                            <input checked={selected} onChange={() => selectAnswer(answer.id)} type="checkbox" />
+                                            <span className="answer-text"><MathText text={answer.content} /></span>
+                                            {isCurrentQuestionLocked && selected && <span className="answer-status">Bạn chọn</span>}
+                                            {isCurrentQuestionLocked && answer.isCorrect && <span className="answer-status correct-label">Đáp án đúng</span>}
+                                        </label>
+                                    )
+                                })}
+                            </fieldset>
+                        )}
+                        {!isCurrentQuestionLocked && (
                             <button
                                 className="primary-button"
-                                disabled={isCurrentQuestionLocked || !(fillBlankDrafts[currentQuestion.id] || '').trim()}
-                                onClick={checkFillBlankAnswer}
-                                type="button"
+                                disabled={currentQuestionIsFillBlank ? !draftText.trim() : draftChoices.length === 0}
+                                type="submit"
                             >
-                                Check answer
+                                Kiểm tra đáp án
                             </button>
-                        </div>
-                    ) : (
-                    <div className="answer-grid practice-answer-grid">
-                        {currentQuestion.answers.map((answer, index) => {
-                            const answerState = getPracticeAnswerState(answer, selectedAnswerId)
-                            return (
-                                <button
-                                    className={`answer-option practice-answer-button ${answerState}`}
-                                    disabled={isCurrentQuestionLocked}
-                                    key={answer.id}
-                                    onClick={() => selectAnswer(answer.id)}
-                                    type="button"
-                                >
-                                    <span className="answer-marker">{getAnswerLabel(index)}</span>
-                                    <span className="answer-text"><MathText text={answer.content} /></span>
-                                    {isCurrentQuestionLocked && answer.id === selectedAnswerId && (
-                                        <span className={`answer-status ${answer.isCorrect ? 'correct-label' : ''}`}>
-                                            Bạn chọn
-                                        </span>
-                                    )}
-                                    {isCurrentQuestionLocked && answer.isCorrect && answer.id !== selectedAnswerId && (
-                                        <span className="answer-status correct-label">Đáp án đúng</span>
-                                    )}
-                                </button>
-                            )
-                        })}
-                    </div>
-                    )}
+                        )}
+                    </form>
 
                     {isCurrentQuestionLocked && (
                         <div className={`practice-feedback ${isCurrentQuestionCorrect ? 'correct' : 'wrong'}`}>
                             <strong>{isCurrentQuestionCorrect ? 'Chính xác' : 'Chưa đúng'}</strong>
                             <span>
                                 {isCurrentQuestionCorrect
-                                    ? 'Bạn đã chọn đúng đáp án.'
-                                    : 'Đáp án đúng đã được hiển thị màu xanh.'}
+                                    ? 'Bạn đã trả lời đúng.'
+                                    : currentQuestionIsFillBlank
+                                        ? 'Xem các đáp án được chấp nhận trong kết quả.'
+                                        : 'Các đáp án đúng đã được đánh dấu.'}
                             </span>
                         </div>
                     )}
 
-                    {isCurrentQuestionLocked && !currentQuestionIsFillBlank && !selectedAnswer?.isCorrect && (
+                    {isCurrentQuestionLocked && !currentQuestionIsFillBlank && !isCurrentQuestionCorrect && (
                         <div className="ai-explain-section">
                             <button
                                 className="ai-explain-button"
@@ -428,16 +382,16 @@ function PracticeResultView({
             label: 'Câu đúng',
             value: 'correct',
             count: questions.filter((question) => {
-                const selectedAnswerId = selectedAnswers[question.id]
-                return isPracticeAnswerCorrect(question, selectedAnswerId)
+                const selectedValue = selectedAnswers[question.id]
+                return isPracticeAnswerCorrect(question, selectedValue)
             }).length,
         },
         {
             label: 'Câu sai',
             value: 'incorrect',
             count: questions.filter((question) => {
-                const selectedAnswerId = selectedAnswers[question.id]
-                return !isPracticeAnswerCorrect(question, selectedAnswerId)
+                const selectedValue = selectedAnswers[question.id]
+                return !isPracticeAnswerCorrect(question, selectedValue)
             }).length,
         },
         {
@@ -448,8 +402,8 @@ function PracticeResultView({
     ], [markedQuestionSet, questions, selectedAnswers])
     const filteredQuestions = useMemo(() => {
         return questions.filter((question) => {
-            const selectedAnswerId = selectedAnswers[question.id]
-            const isCorrect = isPracticeAnswerCorrect(question, selectedAnswerId)
+            const selectedValue = selectedAnswers[question.id]
+            const isCorrect = isPracticeAnswerCorrect(question, selectedValue)
 
             if (activeFilter === 'correct') return isCorrect
             if (activeFilter === 'incorrect') return !isCorrect
@@ -490,7 +444,7 @@ function PracticeResultView({
 
                     <div className="result-review-head">
                         <div>
-                            <p className="eyebrow">Review chi tiết</p>
+                            <p className="eyebrow">Xem lại bài làm</p>
                             <h3>Đáp án từng câu</h3>
                         </div>
                     </div>
@@ -515,8 +469,8 @@ function PracticeResultView({
                         )}
                         {filteredQuestions.map((question) => {
                             const originalIndex = questions.findIndex((item) => item.id === question.id)
-                            const selectedAnswerId = selectedAnswers[question.id]
-                            const isCorrect = isPracticeAnswerCorrect(question, selectedAnswerId)
+                            const selectedValue = selectedAnswers[question.id]
+                            const isCorrect = isPracticeAnswerCorrect(question, selectedValue)
                             const isMarked = markedQuestionSet.has(question.id)
 
                             return (
@@ -540,23 +494,23 @@ function PracticeResultView({
 
                                     {isFillInTheBlank(question) && (
                                         <div className="fill-blank-review">
-                                            <span>Your answer: <strong>{selectedAnswerId || 'No answer'}</strong></span>
-                                            <span>Accepted answer: <strong>{question.answers.find((answer) => answer.isCorrect)?.content || 'Not available'}</strong></span>
+                                            <span>Câu trả lời của bạn <strong>{selectedValue || 'Chưa trả lời'}</strong></span>
+                                            <span>Đáp án được chấp nhận <strong>{question.answers.filter((answer) => answer.isCorrect).map((answer) => answer.content).join(' / ') || '—'}</strong></span>
                                         </div>
                                     )}
 
                                     <div className="answer-grid review-answer-grid">
                                         {question.answers.map((answer, answerIndex) => (
                                             <div
-                                                className={`answer-option review-answer ${getPracticeAnswerState(answer, selectedAnswerId)}`}
+                                                className={`answer-option review-answer ${getPracticeAnswerState(answer, selectedValue)}`}
                                                 key={answer.id}
                                             >
                                                 <span className="answer-marker">{getAnswerLabel(answerIndex)}</span>
                                                 <span className="answer-text"><MathText text={answer.content} /></span>
-                                                {answer.id === selectedAnswerId && (
+                                                {selectedValue?.includes(answer.id) && (
                                                     <span className="answer-status">Bạn chọn</span>
                                                 )}
-                                                {answer.isCorrect && answer.id !== selectedAnswerId && (
+                                                {answer.isCorrect && !selectedValue?.includes(answer.id) && (
                                                     <span className="answer-status correct-label">Đáp án đúng</span>
                                                 )}
                                             </div>
@@ -586,10 +540,9 @@ function PracticeResultView({
     )
 }
 
-function getPracticeAnswerState(answer, selectedAnswerId) {
-    if (!selectedAnswerId) return ''
+function getPracticeAnswerState(answer, selectedValue) {
     if (answer.isCorrect) return 'correct-answer'
-    if (answer.id === selectedAnswerId) return 'wrong-answer'
+    if (selectedValue?.includes(answer.id)) return 'wrong-answer'
     return ''
 }
 
@@ -598,7 +551,9 @@ function isPracticeAnswerCorrect(question, selectedValue) {
         return isFillBlankAnswerCorrect(question, selectedValue)
     }
 
-    return question.answers.some((answer) => answer.id === selectedValue && answer.isCorrect)
+    const correctIds = question.answers.filter((answer) => answer.isCorrect).map((answer) => answer.id)
+    return correctIds.length > 0 && selectedValue?.length === correctIds.length
+        && correctIds.every((id) => selectedValue.includes(id))
 }
 
 function isFillInTheBlank(question) {
@@ -616,6 +571,7 @@ function isFillBlankAnswerCorrect(question, value) {
 
 function normalizeFillBlankAnswer(value) {
     return String(value || '')
+        .normalize()
         .trim()
         .split(/\s+/)
         .filter(Boolean)

@@ -108,12 +108,12 @@ export function updateTestQuestion(testId, questionId, payload) {
     })
 }
 
-export function explainQuestionWithAI(testId, questionId, selectedAnswerId) {
+export function explainQuestionWithAI(testId, questionId, selectedAnswerIds) {
     return api(
         `/${encodeURIComponent(testId)}/questions/${encodeURIComponent(questionId)}/explain`,
         {
             method: 'POST',
-            body: JSON.stringify({ selectedAnswerId }),
+            body: JSON.stringify({ selectedAnswerIds }),
         },
     )
 }

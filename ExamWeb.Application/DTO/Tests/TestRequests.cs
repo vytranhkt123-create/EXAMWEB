@@ -45,6 +45,7 @@ namespace ExamWeb.Application.DTO.Tests
     {
         public string QuestionId { get; set; } = string.Empty;
         public string? AnswerId { get; set; }
+        public List<string>? AnswerIds { get; set; }
         public string? AnswerText { get; set; }
     }
 
@@ -59,5 +60,6 @@ namespace ExamWeb.Application.DTO.Tests
     public class ExplainQuestionRequest
     {
         public string SelectedAnswerId { get; set; } = string.Empty;
+        public List<string>? SelectedAnswerIds { get; set; }
     }
 }

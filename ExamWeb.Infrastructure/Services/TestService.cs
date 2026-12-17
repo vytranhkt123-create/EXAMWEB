@@ -219,7 +219,19 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<QuestionDto?> AddQuestionAsync(string testId, SaveQuestionRequest request, CancellationToken cancellationToken = default)
         {
-            ValidateQuestionRequest(request);
+            var questions = await AddQuestionsAsync(testId, [request], cancellationToken);
+            return questions?.Single();
+        }
+
+        public async Task<IReadOnlyList<QuestionDto>?> AddQuestionsAsync(
+            string testId,
+            IReadOnlyList<SaveQuestionRequest> requests,
+            CancellationToken cancellationToken = default)
+        {
+            if (requests.Count == 0)
+            {
+                throw new DomainException("Cần ít nhất một câu hỏi");
+            }
 
             var test = await LoadTestAsync(testId, true, cancellationToken);
             if (test == null)
@@ -230,11 +242,18 @@ namespace ExamWeb.Infrastructure.Services
             var questionOrderIndex = test.Questions.Count == 0
                 ? 0
                 : test.Questions.Max(x => x.OrderIndex) + 1;
-            var questionType = ParseQuestionType(request.QuestionType);
-            var question = test.AddQuestion(request.Content, request.Score, questionOrderIndex, questionType, request.ImageUrl);
-            AddAnswers(question, request.Answers ?? new List<SaveAnswerRequest>(), questionType);
+            var questions = new List<QuestionDto>(requests.Count);
+            foreach (var request in requests)
+            {
+                ValidateQuestionRequest(request);
+                var questionType = ParseQuestionType(request.QuestionType);
+                var question = test.AddQuestion(request.Content, request.Score, questionOrderIndex++, questionType, request.ImageUrl);
+                AddAnswers(question, request.Answers ?? new List<SaveAnswerRequest>(), questionType);
+                questions.Add(MapQuestion(question));
+            }
+
             await _dbContext.SaveChangesAsync(cancellationToken);
-            return MapQuestion(question);
+            return questions;
         }
 
         public async Task<QuestionDto?> UpdateQuestionAsync(string testId, string questionId, SaveQuestionRequest request, CancellationToken cancellationToken = default)
@@ -321,15 +340,15 @@ namespace ExamWeb.Infrastructure.Services
             foreach (var question in test.Questions.OrderBy(x => x.OrderIndex))
             {
                 submittedAnswerByQuestion.TryGetValue(question.Id, out var submittedAnswer);
-                var selectedAnswerId = submittedAnswer?.AnswerId;
+                var isFillBlank = question.QuestionType == QuestionType.FillInTheBlank;
                 var selectedAnswerText = submittedAnswer?.AnswerText?.Trim();
-                var correctAnswer = question.Answers.FirstOrDefault(x => x.IsCorrect);
-                var selectedAnswer = question.QuestionType == QuestionType.FillInTheBlank
-                    ? null
-                    : question.Answers.FirstOrDefault(x => x.Id == selectedAnswerId);
-                var isCorrect = question.QuestionType == QuestionType.FillInTheBlank
-                    ? IsFillInAnswerCorrect(question, selectedAnswerText)
-                    : selectedAnswer?.IsCorrect == true;
+                var selectedAnswerIds = GetSelectedAnswerIds(submittedAnswer?.AnswerIds, submittedAnswer?.AnswerId);
+                var answers = question.Answers.OrderBy(x => x.OrderIndex).ToList();
+                var correctAnswers = answers.Where(x => x.IsCorrect).ToList();
+                var selectedAnswers = answers.Where(x => selectedAnswerIds.Contains(x.Id)).ToList();
+                var isCorrect = isFillBlank
+                    ? AnswerGrading.MatchesText(selectedAnswerText, correctAnswers.Select(x => x.Content))
+                    : AnswerGrading.MatchesChoices(selectedAnswerIds, correctAnswers.Select(x => x.Id));
                 var earned = isCorrect ? question.Score : 0;
 
                 response.Score += earned;
@@ -342,10 +361,13 @@ namespace ExamWeb.Infrastructure.Services
                 {
                     QuestionId = question.Id,
                     QuestionContent = question.Content,
-                    SelectedAnswerId = selectedAnswer?.Id,
-                    SelectedAnswerText = question.QuestionType == QuestionType.FillInTheBlank ? selectedAnswerText : selectedAnswer?.Content,
-                    CorrectAnswerId = correctAnswer?.Id,
-                    CorrectAnswerText = correctAnswer?.Content,
+                    SelectedAnswerId = isFillBlank ? null : selectedAnswers.FirstOrDefault()?.Id,
+                    SelectedAnswerIds = isFillBlank ? new() : selectedAnswers.Select(x => x.Id).ToList(),
+                    SelectedAnswerText = isFillBlank ? selectedAnswerText : selectedAnswers.FirstOrDefault()?.Content,
+                    CorrectAnswerId = correctAnswers.FirstOrDefault()?.Id,
+                    CorrectAnswerIds = isFillBlank ? new() : correctAnswers.Select(x => x.Id).ToList(),
+                    CorrectAnswerText = correctAnswers.FirstOrDefault()?.Content,
+                    CorrectAnswerTexts = correctAnswers.Select(x => x.Content).ToList(),
                     IsCorrect = isCorrect,
                     ScoreEarned = earned
                 });
@@ -374,7 +396,7 @@ namespace ExamWeb.Infrastructure.Services
         public async Task<string> ExplainQuestionAsync(
             string testId,
             string questionId,
-            string selectedAnswerId,
+            ExplainQuestionRequest request,
             CancellationToken cancellationToken = default)
         {
             if (!_currentUser.IsStudent || !_currentUser.AccountId.HasValue)
@@ -384,7 +406,8 @@ namespace ExamWeb.Infrastructure.Services
 
             await EnsureStudentAccessAsync(testId, "Bạn không được phép luyện tập đề thi này", cancellationToken);
 
-            if (string.IsNullOrWhiteSpace(selectedAnswerId))
+            var selectedAnswerIds = GetSelectedAnswerIds(request.SelectedAnswerIds, request.SelectedAnswerId);
+            if (selectedAnswerIds.Count == 0)
             {
                 throw new DomainException("Cần chọn đáp án trước khi yêu cầu giải thích");
             }
@@ -406,27 +429,27 @@ namespace ExamWeb.Infrastructure.Services
                 throw new DomainException("Không tìm thấy câu hỏi");
             }
 
-            var selectedAnswer = question.Answers.FirstOrDefault(x => x.Id == selectedAnswerId);
-            if (selectedAnswer == null)
+            var selectedAnswers = question.Answers.Where(x => selectedAnswerIds.Contains(x.Id)).ToList();
+            if (question.QuestionType == QuestionType.FillInTheBlank || selectedAnswers.Count != selectedAnswerIds.Count)
             {
                 throw new DomainException("Đáp án học sinh chọn không hợp lệ");
             }
 
-            if (selectedAnswer.IsCorrect)
-            {
-                throw new DomainException("Chỉ giải thích khi học sinh chọn sai đáp án");
-            }
-
-            var correctAnswer = question.Answers.FirstOrDefault(x => x.IsCorrect);
-            if (correctAnswer == null)
+            var correctAnswers = question.Answers.Where(x => x.IsCorrect).ToList();
+            if (correctAnswers.Count == 0)
             {
                 throw new DomainException("Câu hỏi chưa có đáp án đúng");
             }
 
+            if (AnswerGrading.MatchesChoices(selectedAnswerIds, correctAnswers.Select(x => x.Id)))
+            {
+                throw new DomainException("Chỉ giải thích khi câu trả lời chưa chính xác");
+            }
+
             return await _aiAssistantService.GetExplanationAsync(
                 question.Content,
-                selectedAnswer.Content,
-                correctAnswer.Content,
+                string.Join("\n", selectedAnswers.OrderBy(x => x.OrderIndex).Select(x => x.Content)),
+                string.Join("\n", correctAnswers.OrderBy(x => x.OrderIndex).Select(x => x.Content)),
                 cancellationToken);
         }
 
@@ -624,6 +647,11 @@ namespace ExamWeb.Infrastructure.Services
 
         private static void ValidateQuestionRequest(SaveQuestionRequest request)
         {
+            if (request is null || string.IsNullOrWhiteSpace(request.Content))
+            {
+                throw new DomainException("Câu hỏi phải có nội dung");
+            }
+
             var answers = request.Answers ?? new List<SaveAnswerRequest>();
             var questionType = ParseQuestionType(request.QuestionType);
 
@@ -639,7 +667,7 @@ namespace ExamWeb.Infrastructure.Services
 
             if (questionType == QuestionType.FillInTheBlank)
             {
-                if (answers.Count < 1 || answers.Any(x => string.IsNullOrWhiteSpace(x.Content)))
+                if (answers.Count < 1 || answers.Any(x => x is null || string.IsNullOrWhiteSpace(x.Content)))
                 {
                     throw new DomainException("Câu điền khuyết cần ít nhất 1 đáp án đúng");
                 }
@@ -652,14 +680,14 @@ namespace ExamWeb.Infrastructure.Services
                 throw new DomainException("Mỗi câu hỏi cần ít nhất 2 đáp án");
             }
 
-            if (answers.Any(x => string.IsNullOrWhiteSpace(x.Content)))
+            if (answers.Any(x => x is null || string.IsNullOrWhiteSpace(x.Content)))
             {
                 throw new DomainException("Nội dung đáp án không được bỏ trống");
             }
 
-            if (answers.Count(x => x.IsCorrect) != 1)
+            if (!answers.Any(x => x.IsCorrect))
             {
-                throw new DomainException("Mỗi câu hỏi cần đúng 1 đáp án đúng");
+                throw new DomainException("Mỗi câu trắc nghiệm cần ít nhất một đáp án đúng");
             }
         }
 
@@ -685,25 +713,14 @@ namespace ExamWeb.Infrastructure.Services
                 : throw new DomainException("Loại câu hỏi không hợp lệ");
         }
 
-        private static bool IsFillInAnswerCorrect(Question question, string? submittedText)
+        private static HashSet<string> GetSelectedAnswerIds(List<string>? answerIds, string? legacyAnswerId)
         {
-            if (string.IsNullOrWhiteSpace(submittedText))
+            if (answerIds != null)
             {
-                return false;
+                return answerIds.ToHashSet(StringComparer.Ordinal);
             }
 
-            var normalizedSubmittedText = NormalizeFillInAnswer(submittedText);
-            return question.Answers
-                .Where(x => x.IsCorrect)
-                .Any(x => NormalizeFillInAnswer(x.Content) == normalizedSubmittedText);
-        }
-
-        private static string NormalizeFillInAnswer(string value)
-        {
-            return string.Join(
-                    ' ',
-                    value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                .ToLowerInvariant();
+            return string.IsNullOrWhiteSpace(legacyAnswerId) ? new(StringComparer.Ordinal) : new(StringComparer.Ordinal) { legacyAnswerId };
         }
 
         private static void ValidateScreenMonitorEventRequest(ScreenMonitorEventRequest request)
