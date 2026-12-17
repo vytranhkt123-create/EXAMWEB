@@ -259,6 +259,11 @@
     background: var(--education-paper);
 }
 
+.exam-in-browser { height: 100dvh; }
+.exam-in-browser .exam-fullscreen-footer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
 .exam-fullscreen-body { flex: 1; min-height: 0; }
 .exam-fullscreen-body > .question-stack,
 .exam-fullscreen-body > .test-result-view { margin-inline: auto; max-width: 920px; }

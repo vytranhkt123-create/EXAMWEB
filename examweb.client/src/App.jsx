@@ -124,14 +124,26 @@ const ADMIN_TEST_TABS = [
     { id: 'monitoring', label: 'Theo dõi' },
 ]
 
-async function enterExamFullscreen(element) {
-    const target = element || document.documentElement
-    if (target.requestFullscreen) {
-        await target.requestFullscreen()
-    } else if (target.webkitRequestFullscreen) {
-        await target.webkitRequestFullscreen()
-    } else {
-        throw new Error('Trình duyệt này không hỗ trợ chế độ toàn màn hình.')
+function getFullscreenRequest(target = document.documentElement) {
+    if (document.fullscreenEnabled && typeof target.requestFullscreen === 'function') {
+        return () => target.requestFullscreen()
+    }
+    if (document.webkitFullscreenEnabled && typeof target.webkitRequestFullscreen === 'function') {
+        return () => target.webkitRequestFullscreen()
+    }
+    return null
+}
+
+async function enterExamFullscreen(target) {
+    const request = getFullscreenRequest(target)
+    if (!request) return false
+
+    try {
+        await request()
+        return true
+    } catch (err) {
+        if (err?.name === 'NotSupportedError') return false
+        throw new Error('Không thể bật toàn màn hình. Hãy mở đề trực tiếp trong trình duyệt và thử lại.', { cause: err })
     }
 }
 
@@ -237,6 +249,7 @@ function App() {
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
     const [fullscreenWarning, setFullscreenWarning] = useState('')
     const [isFullscreen, setIsFullscreen] = useState(false)
+    const [requiresFullscreen, setRequiresFullscreen] = useState(false)
     const [markedQuestionIds, setMarkedQuestionIds] = useState([])
 
     const [inputMethod, setInputMethod] = useState('manual')
@@ -290,7 +303,11 @@ function App() {
     }, [selectedAnswers, studentTest, studentTestMode])
 
     const isExamRunning = Boolean(studentTestMode === 'exam' && studentTest && !submitResult && studentTest.questions.length > 0)
-    const isExamLocked = Boolean(timeLeft === 0 || saving || submitResult || (isExamRunning && (monitoringStatus !== 'active' || !isFullscreen)))
+    const needsFullscreen = isExamRunning && requiresFullscreen && !isFullscreen
+    const isExamLocked = Boolean(
+        timeLeft === 0 || saving || submitResult || needsFullscreen ||
+        (isExamRunning && monitoringStatus !== 'active'),
+    )
 
     const handleAuthFailure = useCallback((err) => {
         if (err?.status === 401) {
@@ -439,7 +456,7 @@ function App() {
             const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement)
             setIsFullscreen(active)
 
-            if (!active && studentTestMode === 'exam' && studentTest && !submitResult && !submittingRef.current) {
+            if (!active && requiresFullscreen && studentTestMode === 'exam' && studentTest && !submitResult && !submittingRef.current) {
                 reportExamViolation(
                     'FullscreenExited',
                     'Học sinh thoát chế độ toàn màn hình',
@@ -456,7 +473,7 @@ function App() {
             document.removeEventListener('fullscreenchange', onFullscreenChange)
             document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
         }
-    }, [reportExamViolation, studentTestMode, submitResult, studentTest])
+    }, [reportExamViolation, requiresFullscreen, studentTestMode, submitResult, studentTest])
 
     useEffect(() => {
         document.title = APP_NAME
@@ -622,10 +639,11 @@ function App() {
 
         try {
             const testId = forcedTestId
-            await enterExamFullscreen(document.documentElement)
+            const startedInFullscreen = await enterExamFullscreen()
             const data = await api(`/${testId}/take`)
             if (!data.questions.length) throw new Error('Đề chưa có câu hỏi để bắt đầu làm bài.')
-            await startScreenMonitoring(testId)
+            await startScreenMonitoring(testId, { requiresFullscreen: startedInFullscreen })
+            setRequiresFullscreen(startedInFullscreen)
             setStudentTest(data)
             setStudentTestMode('exam')
             setStartedAt(new Date())
@@ -637,13 +655,23 @@ function App() {
             stopScreenStream()
             await exitExamFullscreen().catch(() => {})
             setStudentTestMode(null)
-            if (err?.name === 'NotAllowedError') {
-                setError('Cần bật chế độ toàn màn hình để bắt đầu làm bài.')
-            } else if (!handleAuthFailure(err)) {
+            if (!handleAuthFailure(err)) {
                 setError(err.message)
             }
         } finally {
             setLoading(false)
+        }
+    }
+
+    async function reenterExamFullscreen() {
+        try {
+            if (!await enterExamFullscreen(examShellRef.current || document.documentElement)) {
+                setError('Trình duyệt hiện không cho phép bật lại chế độ toàn màn hình.')
+            } else {
+                setError('')
+            }
+        } catch {
+            setError('Không thể bật lại chế độ toàn màn hình. Hãy thử lại trong tab làm bài.')
         }
     }
 
@@ -1388,6 +1416,7 @@ function App() {
         setShowSubmitConfirm(false)
         setFullscreenWarning('')
         setIsFullscreen(false)
+        setRequiresFullscreen(false)
         setError('')
         submittingRef.current = false
     }
@@ -1659,11 +1688,12 @@ function App() {
                         fullscreenWarning={fullscreenWarning}
                         isExamLocked={isExamLocked}
                         isExamRunning={isExamRunning}
-                        isFullscreen={isFullscreen}
+                        needsFullscreen={needsFullscreen}
+                        requiresFullscreen={requiresFullscreen}
                         markedQuestionIds={markedQuestionIds}
                         monitoringMessage={monitoringMessage}
                         monitoringStatus={monitoringStatus}
-                        onReenterFullscreen={() => enterExamFullscreen(examShellRef.current).catch((err) => setError(err.message))}
+                        onReenterFullscreen={reenterExamFullscreen}
                         onReset={resetStudentWork}
                         onChangeFillBlankAnswer={updateFillBlankAnswer}
                         onSelectAnswer={selectAnswer}
@@ -1724,6 +1754,7 @@ function App() {
                     loading={loading}
                     onCancel={cancelStartExam}
                     onConfirm={() => confirmStartExam()}
+                    supportsFullscreen={Boolean(getFullscreenRequest())}
                     testName={pendingTest?.testName}
                 />
             )}
@@ -1733,19 +1764,19 @@ function App() {
     )
 }
 
-function ScreenMonitorConsentDialog({ loading, onCancel, onConfirm, testName }) {
+function ScreenMonitorConsentDialog({ loading, onCancel, onConfirm, supportsFullscreen, testName }) {
     return (
         <div className="modal-overlay" role="presentation">
             <div aria-labelledby="monitor-dialog-title" aria-modal="true" className="modal-card monitor-dialog" role="dialog">
                 <span className="modal-badge">Theo dõi làm bài</span>
                 <h2 id="monitor-dialog-title">Bắt đầu làm bài{testName ? `: ${testName}` : ''}</h2>
                 <p>
-                    Để đảm bảo tính công bằng, hệ thống sẽ chuyển sang <strong>chế độ toàn màn hình</strong> và ghi nhận
-                    các lần rời tab hoặc mất focus trong lúc làm bài.
+                    {supportsFullscreen
+                        ? 'Bài thi sẽ mở ở chế độ toàn màn hình. Các lần thoát toàn màn hình, chuyển tab hoặc mất tiêu điểm sẽ được ghi nhận.'
+                        : 'Bạn có thể làm bài ngay trong tab này. Hệ thống sẽ ghi nhận khi bạn rời tab hoặc cửa sổ làm bài mất tiêu điểm.'}
                 </p>
                 <ul className="modal-checklist">
                     <li>Thầy giáo có thể xem nhật ký cảnh báo trong quá trình bạn làm bài</li>
-                    <li>Thoát toàn màn hình, chuyển tab hoặc mất focus sẽ được ghi nhận</li>
                     <li>Bạn có thể nộp bài khi chưa làm hết câu hỏi</li>
                 </ul>
                 <div className="modal-actions">

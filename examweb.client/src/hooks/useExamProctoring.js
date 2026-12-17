@@ -62,17 +62,22 @@ export function useExamProctoring({
         }
     }, [enabled, onError])
 
-    const start = useCallback(async (testId) => {
+    const start = useCallback(async (testId, { requiresFullscreen = true } = {}) => {
         if (!enabled || !testId) return ''
 
         const nextSessionId = createSessionId()
         const nextRoomId = createExamMonitorRoomId(testId, nextSessionId)
-        monitorRef.current = { testId, sessionId: nextSessionId }
+        const activeMessage = requiresFullscreen
+            ? 'Đang giám sát toàn màn hình và chuyển tab'
+            : 'Đang ghi nhận việc rời tab và mất tiêu điểm'
+        monitorRef.current = { testId, sessionId: nextSessionId, activeMessage }
         setRoomId(nextRoomId)
         setSessionId(nextSessionId)
-        setStatusMessage('active', 'Đang giám sát toàn màn hình và chuyển tab')
+        setStatusMessage('active', activeMessage)
 
-        await recordEvent(testId, nextSessionId, 'MonitoringStarted', 'Học sinh bắt đầu phiên làm bài')
+        await recordEvent(testId, nextSessionId, 'MonitoringStarted', requiresFullscreen
+            ? 'Học sinh bắt đầu phiên làm bài'
+            : 'Học sinh bắt đầu làm bài trong tab trình duyệt')
         return nextSessionId
     }, [enabled, recordEvent, setStatusMessage])
 
@@ -80,7 +85,7 @@ export function useExamProctoring({
         const current = monitorRef.current
         if (!current.testId || !current.sessionId) return
 
-        setStatusMessage('active', 'Đang giám sát toàn màn hình và chuyển tab')
+        setStatusMessage('active', current.activeMessage)
         onWarning?.('')
         await recordEvent(current.testId, current.sessionId, 'MonitoringResumed', 'Học sinh tiếp tục phiên giám sát')
     }, [onWarning, recordEvent, setStatusMessage])

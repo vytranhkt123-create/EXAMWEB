@@ -14,7 +14,8 @@ export function ExamFullscreenView({
     fullscreenWarning,
     isExamLocked,
     isExamRunning,
-    isFullscreen,
+    needsFullscreen,
+    requiresFullscreen,
     markedQuestionIds = [],
     monitoringMessage,
     monitoringStatus,
@@ -31,7 +32,7 @@ export function ExamFullscreenView({
     timeLeft,
 }) {
     return (
-        <div className="exam-fullscreen-shell" ref={examShellRef}>
+        <div className={requiresFullscreen ? 'exam-fullscreen-shell' : 'exam-fullscreen-shell exam-in-browser'} ref={examShellRef}>
             <header className="exam-fullscreen-topbar">
                 <div>
                     <p className="eyebrow">{APP_NAME}</p>
@@ -40,14 +41,11 @@ export function ExamFullscreenView({
                 </div>
                 <div className="exam-fullscreen-meta">
                     {!submitResult && <span className={`monitor-pill ${monitoringStatus}`}>{getMonitorStatusText(monitoringStatus)}</span>}
+                    {isExamRunning && !requiresFullscreen && <span className="badge">Làm bài trong tab</span>}
                     <span className={`timer-pill ${timeLeft !== null && timeLeft <= 60 && !submitResult ? 'danger' : ''}`}>
                         {submitResult ? 'Đã nộp bài' : formatDuration(timeLeft)}
                     </span>
-                    {!isFullscreen && isExamRunning && (
-                        <button className="ghost-button" onClick={onReenterFullscreen} type="button">
-                            Vào lại toàn màn hình
-                        </button>
-                    )}
+
                 </div>
             </header>
 
@@ -55,17 +53,13 @@ export function ExamFullscreenView({
                 <div className="fullscreen-warning" role="alert">
                     <strong>⚠ Cảnh báo</strong>
                     <span>{fullscreenWarning}</span>
-                    {!isFullscreen && isExamRunning && (
-                        <button className="ghost-button" onClick={onReenterFullscreen} type="button">
-                            Vào lại toàn màn hình
-                        </button>
-                    )}
+
                 </div>
             )}
 
             {error && <div className="alert exam-alert">{error}</div>}
 
-            {isExamRunning && !isFullscreen && (
+            {needsFullscreen && (
                 <div className="exam-monitor-blocker" role="status">
                     <strong>Vui lòng quay lại toàn màn hình</strong>
                     <span>Bạn cần ở chế độ toàn màn hình để tiếp tục chọn đáp án.</span>
