@@ -102,6 +102,7 @@ namespace ExamWeb.Server
             builder.Services.AddSingleton<ArenaSocketManager>();
             builder.Services.AddSingleton<ChatPresenceTracker>();
             builder.Services.AddAuthorization();
+            builder.Services.AddHealthChecks();
             builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSettings"));
             builder.Services.Configure<AiSettings>(builder.Configuration.GetSection("AI"));
             builder.Services.AddHttpClient<IAiAssistantService, AiAssistantService>();
@@ -222,6 +223,7 @@ namespace ExamWeb.Server
             });
             app.MapHub<ChatHub>("/hubs/chat");
             app.MapControllers();
+            app.MapHealthChecks("/api/health").AllowAnonymous();
 
             if (hasClientDist)
             {
