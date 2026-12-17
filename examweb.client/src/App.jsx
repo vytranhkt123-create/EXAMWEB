@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AttemptReviewDialog } from './components/AttemptReviewDialog'
+import { TeacherAccountAdmin } from './components/TeacherAccountAdmin'
 import { ExamFullscreenView } from './components/ExamFullscreenView'
 import { LanguageSwitcher } from './components/LanguageSwitcher'
 import { LoginView } from './components/LoginView'
@@ -284,7 +286,7 @@ function App() {
         stop: stopScreenStream,
     } = useExamProctoring({
         auth,
-        enabled: Boolean(auth?.accessToken),
+        enabled: mode === 'student' && Boolean(auth?.accessToken),
         isSubmittedRef: submittingRef,
         mode,
         onError: (err) => setError(err.message),
@@ -335,7 +337,7 @@ function App() {
     }, [handleAuthFailure])
 
     const loadStudents = useCallback(async () => {
-        if (getModeForSession(getStoredSession()) !== 'admin') return
+        if (getModeForSession(getStoredSession()) !== 'teacher') return
         try {
             const data = await studentsApi()
             setStudents(data)
@@ -510,10 +512,12 @@ function App() {
             window.history.replaceState({}, '', nextPath)
         }
 
+        if (nextMode === 'system') return
+
         const initialLoad = window.setTimeout(() => {
             loadTests()
             loadOnlineClassData()
-            if (getModeForSession(auth) === 'admin') {
+            if (nextMode === 'teacher') {
                 loadStudents()
             }
         }, 0)
@@ -615,7 +619,7 @@ function App() {
     }, [])
 
     useEffect(() => {
-        if (mode !== 'admin' || !adminTest || adminTestTab !== 'monitoring') return undefined
+        if (mode !== 'teacher' || !adminTest || adminTestTab !== 'monitoring') return undefined
 
         const timer = window.setTimeout(() => {
             loadScreenMonitoring(adminTest.id)
@@ -1113,7 +1117,7 @@ function App() {
             setCreatedStudentCredentials({
                 displayName: created.displayName,
                 username: created.username,
-                password: '123456',
+                password: created.initialPassword,
             })
             await loadStudents()
         } catch (err) {
@@ -1396,7 +1400,7 @@ function App() {
     }
 
     useOnlineClassSocket({
-        auth: auth?.accessToken ? auth : null,
+        auth: mode !== 'system' && auth?.accessToken ? auth : null,
         onRealtimeEvent: handleOnlineRealtimeEvent,
     })
 
@@ -1529,10 +1533,14 @@ function App() {
         )
     }
 
-    if (mode === 'admin') {
+    if (mode === 'system') {
+        return <TeacherAccountAdmin auth={auth} onAuthFailure={handleAuthFailure} onLogout={handleLogout} theme={theme} />
+    }
+
+    if (mode === 'teacher') {
         return (
             <>
-                <AdminDashboard
+                <TeacherDashboard
                     adminSection={adminSection}
                     adminTest={adminTest}
                     adminTestTab={adminTestTab}
@@ -1899,7 +1907,7 @@ function StudentView({
     )
 }
 
-function AdminDashboard({
+function TeacherDashboard({
     adminSection,
     adminTest,
     adminTestTab,
@@ -2002,11 +2010,11 @@ function AdminDashboard({
         <div className={`admin-dashboard theme-${theme}`}>
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <span className="education-monogram" aria-hidden="true">Đ</span>
+                    <span className="education-monogram" aria-hidden="true">E</span>
                     <div><strong>{APP_NAME}</strong><small>Khu vực giáo viên</small></div>
                 </div>
 
-                <nav aria-label="Menu thầy giáo" className="admin-nav">
+                <nav aria-label="Menu giáo viên" className="admin-nav">
                     {ADMIN_SECTIONS.map((item) => (
                         <button
                             className={`admin-nav-item ${adminSection === item.id ? 'active' : ''}`}
@@ -3576,7 +3584,7 @@ function StudentManagementPanel({
                     value={newStudent.fullName}
                 />
                 <p className="field-hint">
-                    Tên đăng nhập sẽ được sinh tự động. Mật khẩu mặc định là 123456.
+                    Hệ thống tạo tên đăng nhập và mật khẩu riêng cho mỗi học sinh.
                 </p>
                 <div className="form-row compact">
                     <div>
@@ -3944,6 +3952,8 @@ function MonitorLiveVideo({ peer, studentName }) {
 }
 
 function AttemptHistory({ attempts, loading }) {
+    const [selectedAttempt, setSelectedAttempt] = useState(null)
+
     return (
         <section className="history-panel">
             <div className="panel-title">
@@ -3960,6 +3970,7 @@ function AttemptHistory({ attempts, loading }) {
                         <thead>
                             <tr>
                                 <th>Học sinh</th>
+                                <th>Bài làm</th>
                                 <th>Khối / Lớp</th>
                                 <th>Điểm</th>
                                 <th>Số câu đúng</th>
@@ -3972,6 +3983,16 @@ function AttemptHistory({ attempts, loading }) {
                             {attempts.map((attempt) => (
                                 <tr key={attempt.id}>
                                     <td>{attempt.studentName}</td>
+                                    <td>
+                                        <button
+                                            aria-label={`Xem bài làm của ${attempt.studentName}, nộp lúc ${formatDateTime(attempt.submittedAt)}`}
+                                            className="ghost-button attempt-review-trigger"
+                                            onClick={() => setSelectedAttempt(attempt)}
+                                            type="button"
+                                        >
+                                            Xem bài làm
+                                        </button>
+                                    </td>
                                     <td>
                                         {[attempt.grade ? `Khối ${attempt.grade}` : null, attempt.className ? `Lớp ${attempt.className}` : null]
                                             .filter(Boolean)
@@ -3991,6 +4012,9 @@ function AttemptHistory({ attempts, loading }) {
                         </tbody>
                     </table>
                 </div>
+            )}
+            {selectedAttempt && (
+                <AttemptReviewDialog attempt={selectedAttempt} onClose={() => setSelectedAttempt(null)} />
             )}
         </section>
     )

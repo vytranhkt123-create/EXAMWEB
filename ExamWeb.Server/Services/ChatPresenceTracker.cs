@@ -7,9 +7,9 @@ namespace ExamWeb.Server.Services
         private readonly object _gate = new();
         private readonly Dictionary<string, int> _connectionUsers = new();
         private readonly Dictionary<int, HashSet<string>> _userConnections = new();
-        private readonly Dictionary<int, ChatPresenceDto> _onlineUsers = new();
+        private readonly Dictionary<int, (int TeacherId, ChatPresenceDto Presence)> _onlineUsers = new();
 
-        public (ChatPresenceDto Presence, bool BecameOnline) UserConnected(string connectionId, ChatActorDto actor)
+        public (ChatPresenceDto Presence, bool BecameOnline) UserConnected(string connectionId, int teacherId, ChatActorDto actor)
         {
             lock (_gate)
             {
@@ -30,7 +30,7 @@ namespace ExamWeb.Server.Services
                     IsOnline = true,
                     ChangedAt = DateTime.UtcNow
                 };
-                _onlineUsers[actor.AccountId] = presence;
+                _onlineUsers[actor.AccountId] = (teacherId, presence);
                 return (presence, becameOnline);
             }
         }
@@ -63,9 +63,9 @@ namespace ExamWeb.Server.Services
 
                 var presence = new ChatPresenceDto
                 {
-                    AccountId = previous.AccountId,
-                    DisplayName = previous.DisplayName,
-                    Role = previous.Role,
+                    AccountId = previous.Presence.AccountId,
+                    DisplayName = previous.Presence.DisplayName,
+                    Role = previous.Presence.Role,
                     IsOnline = false,
                     ChangedAt = DateTime.UtcNow
                 };
@@ -74,11 +74,13 @@ namespace ExamWeb.Server.Services
             }
         }
 
-        public IReadOnlyList<ChatPresenceDto> GetOnlineUsers()
+        public IReadOnlyList<ChatPresenceDto> GetOnlineUsers(int teacherId)
         {
             lock (_gate)
             {
                 return _onlineUsers.Values
+                    .Where(x => x.TeacherId == teacherId)
+                    .Select(x => x.Presence)
                     .OrderBy(x => x.DisplayName)
                     .ToList();
             }

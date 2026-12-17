@@ -20,7 +20,7 @@ export function MessageBubble({
     const [editing, setEditing] = useState(false)
     const [draft, setDraft] = useState(message.text || '')
     const isMine = message.authorAccountId === currentUser?.accountId
-    const canManage = isMine || currentUser?.role === 'Admin'
+    const canManage = isMine || currentUser?.role === 'Teacher'
     const seenCount = (message.readReceipts || [])
         .filter((receipt) => receipt.accountId !== currentUser?.accountId)
         .length

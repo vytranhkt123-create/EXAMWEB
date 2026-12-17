@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.OnlineClass;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,7 +9,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/materials")]
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class MaterialsController : ControllerBase
     {
         private readonly IOnlineClassService _onlineClassService;
@@ -39,7 +40,7 @@ namespace ExamWeb.Server.Controllers
             return File(material.Content, material.ContentType, enableRangeProcessing: true);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost]
         [RequestSizeLimit(52428800)]
         public async Task<ActionResult<MaterialDto>> CreateMaterial(CreateMaterialRequest request, CancellationToken cancellationToken)
@@ -55,7 +56,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{materialId}")]
         public async Task<IActionResult> DeleteMaterial(string materialId, CancellationToken cancellationToken)
         {

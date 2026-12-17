@@ -63,6 +63,7 @@ namespace ExamWeb.Server.Services
         public const string PhasePodium = "Podium";
 
         public string RoomId { get; set; } = string.Empty; // 6-digit PIN
+        public int TeacherId { get; init; }
         public string TestId { get; set; } = string.Empty;
         public string TestName { get; set; } = string.Empty;
         public List<ArenaQuestionDto> Questions { get; set; } = new();

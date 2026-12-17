@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Tests;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -17,7 +18,7 @@ namespace ExamWeb.Server.Controllers
             _testService = testService;
         }
 
-        [Authorize(Roles = "Admin,User")]
+        [Authorize(Roles = AccountRoles.Classroom)]
         [HttpGet]
         public async Task<ActionResult<IReadOnlyList<TestListDto>>> GetTests(
             [FromQuery] string? classRoomId,
@@ -27,7 +28,7 @@ namespace ExamWeb.Server.Controllers
             return Ok(tests);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpGet("{testId}")]
         public async Task<ActionResult<TestDetailDto>> GetTest(string testId, CancellationToken cancellationToken)
         {
@@ -35,7 +36,7 @@ namespace ExamWeb.Server.Controllers
             return test == null ? NotFound() : Ok(test);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpGet("{testId}/attempts")]
         public async Task<ActionResult<IReadOnlyList<ExamAttemptDto>>> GetAttempts(string testId, CancellationToken cancellationToken)
         {
@@ -43,7 +44,15 @@ namespace ExamWeb.Server.Controllers
             return Ok(attempts);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
+        [HttpGet("{testId}/attempts/{attemptId}")]
+        public async Task<ActionResult<ExamAttemptDetailDto>> GetAttemptDetail(string testId, string attemptId, CancellationToken cancellationToken)
+        {
+            var attempt = await _testService.GetAttemptDetailAsync(testId, attemptId, cancellationToken);
+            return attempt == null ? NotFound() : Ok(attempt);
+        }
+
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpGet("{testId}/monitoring")]
         public async Task<ActionResult<IReadOnlyList<ScreenMonitorSessionDto>>> GetScreenMonitoring(string testId, CancellationToken cancellationToken)
         {
@@ -51,7 +60,7 @@ namespace ExamWeb.Server.Controllers
             return Ok(sessions);
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpPost("{testId}/monitoring")]
         public async Task<ActionResult<ScreenMonitorEventDto>> RecordScreenMonitoring(string testId, ScreenMonitorEventRequest request, CancellationToken cancellationToken)
         {
@@ -70,7 +79,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpGet("{testId}/take")]
         public async Task<ActionResult<TestTakeDto>> GetTestForTaking(string testId, CancellationToken cancellationToken)
         {
@@ -85,7 +94,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpGet("{testId}/practice")]
         public async Task<ActionResult<TestPracticeDto>> GetTestForPractice(string testId, CancellationToken cancellationToken)
         {
@@ -100,7 +109,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost]
         public async Task<ActionResult<TestDetailDto>> CreateTest(CreateTestRequest request, CancellationToken cancellationToken)
         {
@@ -115,7 +124,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("{testId}")]
         public async Task<ActionResult<TestDetailDto>> UpdateTest(string testId, UpdateTestRequest request, CancellationToken cancellationToken)
         {
@@ -130,7 +139,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{testId}")]
         public async Task<IActionResult> DeleteTest(string testId, CancellationToken cancellationToken)
         {
@@ -138,7 +147,7 @@ namespace ExamWeb.Server.Controllers
             return deleted ? NoContent() : NotFound();
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("{testId}/questions")]
         public async Task<ActionResult<QuestionDto>> AddQuestion(string testId, SaveQuestionRequest request, CancellationToken cancellationToken)
         {
@@ -153,7 +162,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("{testId}/questions/batch")]
         public async Task<ActionResult<IReadOnlyList<QuestionDto>>> AddQuestions(
             string testId,
@@ -171,7 +180,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("{testId}/questions/{questionId}")]
         public async Task<ActionResult<QuestionDto>> UpdateQuestion(string testId, string questionId, SaveQuestionRequest request, CancellationToken cancellationToken)
         {
@@ -186,7 +195,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{testId}/questions/{questionId}")]
         public async Task<IActionResult> DeleteQuestion(string testId, string questionId, CancellationToken cancellationToken)
         {
@@ -194,7 +203,7 @@ namespace ExamWeb.Server.Controllers
             return deleted ? NoContent() : NotFound();
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpPost("{testId}/submit")]
         public async Task<ActionResult<SubmitTestResponse>> SubmitTest(string testId, SubmitTestRequest request, CancellationToken cancellationToken)
         {
@@ -213,7 +222,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpPost("{testId}/questions/{questionId}/explain")]
         public async Task<ActionResult<ExplainQuestionResponse>> ExplainQuestion(
             string testId,

@@ -1,4 +1,5 @@
 using ExamWeb.Domain.Entity.Questions;
+using ExamWeb.Domain.Entity.Accounts;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
@@ -17,18 +18,11 @@ namespace ExamWeb.Server.Services
         private readonly ConcurrentDictionary<string, ArenaSocketConnection> _connections = new();
         private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
-        public static string CreateRoom(string testId, string testName, List<ArenaQuestionDto> questions)
+        public static string CreateRoom(int teacherId, string testId, string testName, List<ArenaQuestionDto> questions)
         {
-            var random = new Random();
-            string roomId;
-            do
-            {
-                roomId = random.Next(100000, 999999).ToString();
-            } while (_rooms.ContainsKey(roomId));
-
             var room = new ArenaRoom
             {
-                RoomId = roomId,
+                TeacherId = teacherId,
                 TestId = testId,
                 TestName = testName,
                 Questions = questions,
@@ -37,12 +31,22 @@ namespace ExamWeb.Server.Services
                 QuestionDurationSeconds = DefaultQuestionDurationSeconds
             };
 
-            _rooms[roomId] = room;
-            return roomId;
+            do
+            {
+                room.RoomId = Random.Shared.Next(100000, 1000000).ToString();
+            } while (!_rooms.TryAdd(room.RoomId, room));
+
+            return room.RoomId;
         }
 
         public async Task HandleConnectionAsync(HttpContext context)
         {
+            if (CurrentUserService.ReadTeacherId(context.User) is not int teacherId)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+
             if (!context.WebSockets.IsWebSocketRequest)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -60,6 +64,7 @@ namespace ExamWeb.Server.Services
                 "Arena_" + Guid.NewGuid().ToString("N"),
                 webSocket,
                 accountId,
+                teacherId,
                 displayName,
                 role);
 
@@ -288,7 +293,7 @@ namespace ExamWeb.Server.Services
             var requestedRole = GetString(payload, "role") ?? "player";
             var requestedName = GetString(payload, "name") ?? connection.DisplayName;
 
-            if (!_rooms.TryGetValue(roomId, out var room))
+            if (!_rooms.TryGetValue(roomId, out var room) || room.TeacherId != connection.TeacherId)
             {
                 await SendAsync(connection, ArenaEvents.Error, new { message = "Mã PIN không tồn tại." }, cancellationToken);
                 return;
@@ -297,7 +302,7 @@ namespace ExamWeb.Server.Services
             connection.RoomId = roomId;
 
             if (string.Equals(requestedRole, "host", StringComparison.OrdinalIgnoreCase) &&
-                (connection.IsAdmin || string.Equals(connection.Role, "Admin", StringComparison.OrdinalIgnoreCase)))
+                connection.Role == AccountRoles.Teacher)
             {
                 room.HostConnectionId = connection.ConnectionId;
                 await SendAsync(connection, ArenaEvents.RoomState, GetRoomStateForHost(room), cancellationToken);
@@ -1160,12 +1165,14 @@ namespace ExamWeb.Server.Services
                 string connectionId,
                 WebSocket socket,
                 int? accountId,
+                int teacherId,
                 string displayName,
                 string role)
             {
                 ConnectionId = connectionId;
                 Socket = socket;
                 AccountId = accountId;
+                TeacherId = teacherId;
                 DisplayName = displayName;
                 Role = role;
             }
@@ -1173,9 +1180,9 @@ namespace ExamWeb.Server.Services
             public string ConnectionId { get; }
             public WebSocket Socket { get; }
             public int? AccountId { get; }
+            public int TeacherId { get; }
             public string DisplayName { get; }
             public string Role { get; }
-            public bool IsAdmin => string.Equals(Role, "Admin", StringComparison.OrdinalIgnoreCase);
             public string? RoomId { get; set; }
             public SemaphoreSlim SendLock { get; } = new(1, 1);
         }

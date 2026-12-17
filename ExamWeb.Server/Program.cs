@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -89,9 +90,11 @@ namespace ExamWeb.Server
                 throw new InvalidOperationException("Database:Provider must be SqlServer or PostgreSql.");
             }
             builder.Services.AddHttpContextAccessor();
-            builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+            builder.Services.AddScoped<CurrentUserService>();
+            builder.Services.AddScoped<ICurrentUserService>(services => services.GetRequiredService<CurrentUserService>());
             builder.Services.AddScoped<ITestService, TestService>();
             builder.Services.AddScoped<IStudentService, StudentService>();
+            builder.Services.AddScoped<TeacherAccountService>();
             builder.Services.AddScoped<IOnlineClassService, OnlineClassService>();
             builder.Services.AddScoped<IScheduleService, ScheduleService>();
             builder.Services.AddScoped<IArenaService, ArenaService>();
@@ -140,6 +143,33 @@ namespace ExamWeb.Server
 
                             return Task.CompletedTask;
                         },
+                        OnTokenValidated = async context =>
+                        {
+                            if (context.Principal?.Identity is not ClaimsIdentity identity ||
+                                !int.TryParse(identity.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var accountId))
+                            {
+                                context.Fail("Invalid account.");
+                                return;
+                            }
+
+                            var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                            var account = await db.Accounts.IgnoreQueryFilters()
+                                .Where(x => x.Id == accountId)
+                                .Select(x => new { x.Role, x.TeacherId })
+                                .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                            if (account == null || account.Role != identity.FindFirst(ClaimTypes.Role)?.Value ||
+                                (account.Role == AccountRoles.Student && account.TeacherId == null))
+                            {
+                                context.Fail("The account no longer has this access.");
+                                return;
+                            }
+
+                            var teacherId = account.Role == AccountRoles.Teacher ? accountId : account.TeacherId;
+                            if (teacherId.HasValue && account.Role is AccountRoles.Teacher or AccountRoles.Student)
+                            {
+                                identity.AddClaim(new Claim(CurrentUserService.TeacherIdClaim, teacherId.Value.ToString()));
+                            }
+                        },
                         OnAuthenticationFailed = context =>
                         {
                             if (context.Exception.GetType() == typeof(SecurityTokenExpiredException))
@@ -157,14 +187,7 @@ namespace ExamWeb.Server
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 dbContext.Database.Migrate();
-                if (dbContext is PostgreSqlAppDbContext)
-                {
-                    BootstrapAdministrator(dbContext, app.Configuration);
-                }
-                else
-                {
-                    SeedDefaultAccounts(dbContext);
-                }
+                BootstrapAdministrator(dbContext, app.Configuration);
             }
 
             var clientDistCandidates = new[]
@@ -215,12 +238,12 @@ namespace ExamWeb.Server
             {
                 var socketManager = context.RequestServices.GetRequiredService<OnlineClassSocketManager>();
                 await socketManager.HandleConnectionAsync(context);
-            });
+            }).RequireAuthorization(policy => policy.RequireRole(AccountRoles.Teacher, AccountRoles.Student));
             app.Map("/ws/arena", async context =>
             {
                 var socketManager = context.RequestServices.GetRequiredService<ArenaSocketManager>();
                 await socketManager.HandleConnectionAsync(context);
-            });
+            }).RequireAuthorization(policy => policy.RequireRole(AccountRoles.Teacher, AccountRoles.Student));
             app.MapHub<ChatHub>("/hubs/chat");
             app.MapControllers();
             app.MapHealthChecks("/api/health").AllowAnonymous();
@@ -253,16 +276,10 @@ namespace ExamWeb.Server
             app.Run();
         }
 
-        private static void SeedDefaultAccounts(AppDbContext dbContext)
-        {
-            SeedAccount(dbContext, "admin", "admin123", "Admin", "Thầy giáo");
-            SeedAccount(dbContext, "user", "user123", "User", "Học sinh");
-            dbContext.SaveChanges();
-        }
-
         private static void BootstrapAdministrator(AppDbContext dbContext, IConfiguration configuration)
         {
-            if (dbContext.Accounts.Any(account => account.Role == "Admin"))
+            var accounts = dbContext.Accounts.IgnoreQueryFilters();
+            if (accounts.Any(account => account.Role == AccountRoles.Admin))
             {
                 return;
             }
@@ -274,34 +291,15 @@ namespace ExamWeb.Server
                 throw new InvalidOperationException("Set BootstrapAdmin:Username and a BootstrapAdmin:Password of at least 12 characters for the first administrator.");
             }
 
-            if (dbContext.Accounts.Any(account => account.Username == username))
+            if (accounts.Any(account => account.Username == username))
             {
                 throw new InvalidOperationException("The bootstrap administrator username is already in use.");
             }
 
-            SeedAccount(dbContext, username, password, "Admin", "Thầy giáo");
-            dbContext.SaveChanges();
-        }
-
-        private static void SeedAccount(
-            AppDbContext dbContext,
-            string username,
-            string password,
-            string role,
-            string displayName)
-        {
-            if (dbContext.Accounts.Any(x => x.Username == username))
-            {
-                return;
-            }
-
-            var account = new Account(username, displayName, role);
+            var account = new Account(username, "Quản trị hệ thống", AccountRoles.Admin);
             account.ChangePasswordHash(PasswordHashing.Hash(password));
-            if (role == "User")
-            {
-                account.ChangeStudentInfo("10", "A1");
-            }
             dbContext.Accounts.Add(account);
+            dbContext.SaveChanges();
         }
     }
 }

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const apiTarget = process.env.VITE_API_TARGET || 'http://localhost:5093'
 const devPort = Number(process.env.VITE_DEV_PORT || 61134)
 
-const applicationPaths = new Set(['/dang-nhap', '/hoc-sinh', '/admin'])
+const applicationPaths = new Set(['/dang-nhap', '/hoc-sinh', '/giao-vien', '/admin'])
 
 function serveApplicationRoutes(server) {
   server.middlewares.use((request, _response, next) => {

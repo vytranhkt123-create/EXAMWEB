@@ -1,12 +1,14 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using ExamWeb.Application.IService;
+using ExamWeb.Domain.Entity.Accounts;
 
 namespace ExamWeb.Server.Services
 {
     public class CurrentUserService : ICurrentUserService
     {
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private int? _administrativeTeacherId;
 
         public CurrentUserService(IHttpContextAccessor httpContextAccessor)
         {
@@ -15,9 +17,29 @@ namespace ExamWeb.Server.Services
 
         public bool IsAuthenticated => AccountId.HasValue;
 
-        public bool IsAdmin => Role == "Admin";
+        public bool IsTeacher => Role == AccountRoles.Teacher;
+        public bool CanManageClasses => IsTeacher || _administrativeTeacherId.HasValue;
 
-        public bool IsStudent => Role == "User";
+        public bool IsStudent => Role == AccountRoles.Student;
+
+        public int? TeacherId => _administrativeTeacherId ?? ReadTeacherId(_httpContextAccessor.HttpContext?.User);
+
+        internal void SetAdministrativeTeacher(int? teacherId)
+        {
+            if (Role != AccountRoles.Admin)
+            {
+                throw new InvalidOperationException("Only system administrators can select a teacher for class management.");
+            }
+
+            _administrativeTeacherId = teacherId;
+        }
+
+        public const string TeacherIdClaim = "examweb_teacher_id";
+
+        public static int? ReadTeacherId(ClaimsPrincipal? user) =>
+            int.TryParse(user?.FindFirstValue(TeacherIdClaim), out var teacherId) && teacherId > 0
+                ? teacherId
+                : null;
 
         public int? AccountId
         {

@@ -1,7 +1,8 @@
-export const APP_NAME = 'Lớp học thầy Đạt'
+export const APP_NAME = 'ExamWeb'
 export const AUTH_STORAGE_KEY = 'examWebAuth'
 export const THEME_STORAGE_KEY = 'examWebTheme'
 export const ADMIN_ROLE = 'Admin'
+export const TEACHER_ROLE = 'Teacher'
 export const MAX_PDF_FILE_SIZE = 50 * 1024 * 1024
 
 export const DEFAULT_API_BASE_URL = 'https://examweb-api-dat-d5fkfybja3buccdz.southeastasia-01.azurewebsites.net'

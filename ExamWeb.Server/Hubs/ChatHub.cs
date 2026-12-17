@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using ExamWeb.Application.DTO.Chat;
@@ -9,7 +10,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace ExamWeb.Server.Hubs
 {
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class ChatHub : Hub
     {
         private readonly IChatService _chatService;
@@ -22,16 +23,25 @@ namespace ExamWeb.Server.Hubs
         }
 
         public static string RoomGroupName(string roomId) => $"chat-room:{roomId}";
+        private static string PresenceGroupName(int teacherId) => $"classroom-presence:{teacherId}";
 
         public override async Task OnConnectedAsync()
         {
-            var actor = GetActor();
-            var (presence, becameOnline) = _presenceTracker.UserConnected(Context.ConnectionId, actor);
+            if (CurrentUserService.ReadTeacherId(Context.User) is not int teacherId)
+            {
+                Context.Abort();
+                return;
+            }
 
-            await Clients.Caller.SendAsync("PresenceSnapshot", _presenceTracker.GetOnlineUsers(), Context.ConnectionAborted);
+            var actor = GetActor();
+            var group = PresenceGroupName(teacherId);
+            await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted);
+            var (presence, becameOnline) = _presenceTracker.UserConnected(Context.ConnectionId, teacherId, actor);
+
+            await Clients.Caller.SendAsync("PresenceSnapshot", _presenceTracker.GetOnlineUsers(teacherId), Context.ConnectionAborted);
             if (becameOnline)
             {
-                await Clients.All.SendAsync("UserPresenceChanged", presence, Context.ConnectionAborted);
+                await Clients.Group(group).SendAsync("UserPresenceChanged", presence, Context.ConnectionAborted);
             }
 
             await base.OnConnectedAsync();
@@ -40,9 +50,9 @@ namespace ExamWeb.Server.Hubs
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             var presence = _presenceTracker.UserDisconnected(Context.ConnectionId);
-            if (presence != null)
+            if (presence != null && CurrentUserService.ReadTeacherId(Context.User) is int teacherId)
             {
-                await Clients.All.SendAsync("UserPresenceChanged", presence, CancellationToken.None);
+                await Clients.Group(PresenceGroupName(teacherId)).SendAsync("UserPresenceChanged", presence, CancellationToken.None);
             }
 
             await base.OnDisconnectedAsync(exception);
@@ -187,8 +197,8 @@ namespace ExamWeb.Server.Hubs
             {
                 AccountId = accountId,
                 Username = user?.FindFirstValue("username") ?? string.Empty,
-                DisplayName = user?.FindFirstValue(ClaimTypes.Name) ?? user?.Identity?.Name ?? "User",
-                Role = user?.FindFirstValue(ClaimTypes.Role) ?? user?.FindFirstValue("role") ?? "User"
+                DisplayName = user?.FindFirstValue(ClaimTypes.Name) ?? user?.Identity?.Name ?? AccountRoles.Student,
+                Role = user?.FindFirstValue(ClaimTypes.Role) ?? user?.FindFirstValue("role") ?? AccountRoles.Student
             };
         }
     }

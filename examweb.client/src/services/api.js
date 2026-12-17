@@ -97,6 +97,10 @@ export function authApi(path = '', options = {}) {
     return requestJson(buildApiUrl(`/api/auth${path}`), options)
 }
 
+export function teachersApi(path = '', options = {}) {
+    return requestJson(buildApiUrl(`/api/teachers${path}`), withAuthHeaders(options))
+}
+
 export function api(path = '', options = {}) {
     return requestJson(buildApiUrl(`/api/tests${path}`), withAuthHeaders(options))
 }

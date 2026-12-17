@@ -142,6 +142,23 @@ namespace ExamWeb.Application.DTO.Tests
         public DateTime SubmittedAt { get; set; }
     }
 
+    public class ExamAttemptDetailDto
+    {
+        public List<ExamAttemptQuestionDto>? Results { get; set; }
+    }
+
+    public class ExamAttemptQuestionDto
+    {
+        public string QuestionContent { get; set; } = string.Empty;
+        public string? QuestionImageUrl { get; set; }
+        public List<string> SelectedAnswers { get; set; } = new();
+        public List<string> CorrectAnswers { get; set; } = new();
+        public bool IsAnswered { get; set; }
+        public bool IsCorrect { get; set; }
+        public decimal ScoreEarned { get; set; }
+        public decimal ScorePossible { get; set; }
+    }
+
     public class ScreenMonitorEventDto
     {
         public string Id { get; set; } = string.Empty;

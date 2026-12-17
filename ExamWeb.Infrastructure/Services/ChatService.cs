@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Chat;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -26,7 +27,7 @@ namespace ExamWeb.Infrastructure.Services
             var contacts = await _dbContext.Accounts
                 .AsNoTracking()
                 .Where(x => x.Id != actor.AccountId)
-                .OrderBy(x => x.Role == "Admin" ? 0 : 1)
+                .OrderBy(x => x.Role == AccountRoles.Teacher ? 0 : 1)
                 .ThenBy(x => x.DisplayName)
                 .Select(x => new ChatContactDto
                 {
@@ -59,7 +60,7 @@ namespace ExamWeb.Infrastructure.Services
 
             var accessibleRoomIds = directRoomIds.ToHashSet();
 
-            if (actor.Role == "Admin")
+            if (actor.Role == AccountRoles.Teacher)
             {
                 var scopedRoomIds = await _dbContext.ChatRooms
                     .AsNoTracking()
@@ -147,7 +148,13 @@ namespace ExamWeb.Infrastructure.Services
             var directKey = BuildDirectKey(actor.AccountId, request.TargetAccountId);
             var room = await _dbContext.ChatRooms
                 .Include(x => x.Participants)
-                .FirstOrDefaultAsync(x => x.Type == ChatRoomType.Direct && x.DirectKey == directKey, cancellationToken);
+                .Where(x => x.Type == ChatRoomType.Direct)
+                .Where(x => x.DirectKey == directKey ||
+                    (x.Participants.Any(p => p.AccountId == actor.AccountId) &&
+                     x.Participants.Any(p => p.AccountId == target.Id)))
+                .OrderByDescending(x => x.DirectKey == directKey)
+                .ThenByDescending(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
 
             if (room == null)
             {
@@ -501,7 +508,7 @@ namespace ExamWeb.Infrastructure.Services
                 return;
             }
 
-            if (allowAdmin && actor.Role == "Admin")
+            if (allowAdmin && actor.Role == AccountRoles.Teacher)
             {
                 return;
             }
@@ -720,9 +727,14 @@ namespace ExamWeb.Infrastructure.Services
                 return false;
             }
 
-            if (actor.Role == "Admin")
+            if (actor.Role == AccountRoles.Teacher)
             {
-                return true;
+                return type switch
+                {
+                    ChatRoomType.OnlineClass => await _dbContext.OnlineClassRooms.AnyAsync(x => x.Id == scopeId, cancellationToken),
+                    ChatRoomType.Arena => await _dbContext.Arenas.AnyAsync(x => x.Id == scopeId, cancellationToken),
+                    _ => false
+                };
             }
 
             if (type == ChatRoomType.OnlineClass)

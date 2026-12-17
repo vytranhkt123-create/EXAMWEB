@@ -1,4 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
+using ExamWeb.Application.IService;
 using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Domain.Entity.Chats;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,9 @@ using Npgsql;
 
 namespace ExamWeb.Infrastructure.Data
 {
-    public sealed class PostgreSqlAppDbContext(DbContextOptions<PostgreSqlAppDbContext> options) : AppDbContext(options)
+    public sealed class PostgreSqlAppDbContext(
+        DbContextOptions<PostgreSqlAppDbContext> options,
+        ICurrentUserService? currentUser = null) : AppDbContext(options, currentUser)
     {
         public static string WithRootCertificate(string connectionString, string? rootCertificate)
         {

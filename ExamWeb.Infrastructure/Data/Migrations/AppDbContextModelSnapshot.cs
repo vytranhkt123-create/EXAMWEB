@@ -52,12 +52,18 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("Username")
                         .IsUnique();
@@ -85,9 +91,15 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("QuestionId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("Answers", (string)null);
                 });
@@ -122,11 +134,17 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("ScheduledStartTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId");
 
@@ -172,6 +190,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -182,6 +204,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasIndex("AuthorAccountId");
 
                     b.HasIndex("DeletedByAccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("RoomId", "CreatedAt");
 
@@ -210,9 +234,15 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("MessageId", "AccountId", "Emoji")
                         .IsUnique();
@@ -232,11 +262,17 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<DateTime>("SeenAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("MessageId", "AccountId");
 
                     b.HasIndex("AccountId");
 
                     b.HasIndex("SeenAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ChatReadReceipts", (string)null);
                 });
@@ -264,6 +300,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -287,6 +327,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
 
                     b.HasIndex("LastMessageAt");
 
+                    b.HasIndex("TeacherId");
+
                     b.HasIndex("Type", "ScopeId")
                         .IsUnique()
                         .HasFilter("[ScopeId] IS NOT NULL");
@@ -309,9 +351,15 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("RoomId", "AccountId");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ChatRoomParticipants", (string)null);
                 });
@@ -340,6 +388,9 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<int>("QuestionCount")
                         .HasColumnType("int");
 
+                    b.Property<string>("QuestionResultsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<decimal>("Score")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -356,6 +407,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<DateTime>("SubmittedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -369,6 +424,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId", "SubmittedAt");
 
@@ -405,6 +462,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -416,6 +477,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(120)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId", "SessionId", "CreatedAt");
 
@@ -459,6 +522,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<long>("FileSize")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -467,6 +534,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ClassMaterials", (string)null);
                 });
@@ -486,9 +555,15 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<int?>("AssignedByAccountId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("RoomId", "AccountId");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ClassRoomMembers", (string)null);
                 });
@@ -511,6 +586,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -522,6 +601,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(500)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("ClassRoomId", "CreatedAt");
 
@@ -556,6 +637,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -564,6 +649,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("RoomId", "CreatedAt");
 
@@ -599,6 +686,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(180)
                         .HasColumnType("nvarchar(180)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -607,6 +698,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("CreatedByAccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("OnlineClassRooms", (string)null);
                 });
@@ -624,6 +717,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<bool>("IsLive")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -640,6 +737,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("OnlineClassStates", (string)null);
                 });
@@ -664,6 +763,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -672,6 +775,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("WhiteboardSnapshots", (string)null);
                 });
@@ -703,11 +808,17 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId");
 
@@ -736,6 +847,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -746,6 +861,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasIndex("CreatedBy");
 
                     b.HasIndex("StartTime");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ClassSchedules", (string)null);
                 });
@@ -773,6 +890,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -781,6 +902,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("UpdatedAt");
 
@@ -819,6 +942,10 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<string>("TestName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -827,6 +954,8 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OnlineClassRoomId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("Test", (string)null);
                 });
@@ -840,11 +969,39 @@ namespace ExamWeb.Infrastructure.Data.Migrations
                     b.Property<int>("AccountId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("TestId", "AccountId");
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("TeacherId");
+
                     b.ToTable("TestStudentAccess", (string)null);
+                });
+
+            modelBuilder.Entity("ExamWeb.Infrastructure.Data.LegacyClassroomAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("LegacyClassroomAssignments", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
+                        });
                 });
 
             modelBuilder.Entity("ExamWeb.Domain.Entity.Answers.Answer", b =>

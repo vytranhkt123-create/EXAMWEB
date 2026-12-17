@@ -37,12 +37,12 @@ export function LoginView({ error, loading, onLogin }) {
         <main className="education-login">
             <section className="education-cover" aria-labelledby="education-cover-title">
                 <div className="education-cover-brand">
-                    <span className="education-monogram" aria-hidden="true">Đ</span>
+                    <span className="education-monogram" aria-hidden="true">E</span>
                     <strong>{APP_NAME}</strong>
                 </div>
                 <div className="education-cover-copy">
                     <h2 id="education-cover-title">Không gian học tập trực tuyến</h2>
-                    <p>Vào lớp, xem tài liệu, luyện tập và làm bài kiểm tra cùng thầy Đạt.</p>
+                    <p>Vào lớp, xem tài liệu, luyện tập và làm bài kiểm tra.</p>
                 </div>
                 <div className="education-cover-art" aria-hidden="true">
                     <div className="education-page education-page-back" />
@@ -60,7 +60,7 @@ export function LoginView({ error, loading, onLogin }) {
                 <a className="login-home-link" href="/">← Về trang chủ</a>
                 <header className="login-form-header">
                     <h1 id="education-signin-title">Đăng nhập</h1>
-                    <p>Sử dụng tài khoản do thầy giáo cấp.</p>
+                    <p>Đăng nhập bằng tài khoản được cấp để vào khu vực của bạn.</p>
                 </header>
 
                 {(visibleError || (touched && !canSubmit && !loading)) && (

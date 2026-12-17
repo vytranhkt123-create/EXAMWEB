@@ -276,7 +276,7 @@ export function ClassDetail({
                                         <span>{member.username || 'Enrolled account'}</span>
                                     </div>
                                     <span className="class-member-role">
-                                        {member.role === 'Admin' ? 'Teacher' : 'Student'}
+                                        {member.role === 'Teacher' ? 'Teacher' : 'Student'}
                                     </span>
                                 </div>
                             ))}

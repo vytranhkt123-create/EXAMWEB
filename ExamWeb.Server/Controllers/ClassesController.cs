@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.OnlineClass;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,7 +9,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/classes")]
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class ClassesController : ControllerBase
     {
         private readonly IOnlineClassService _onlineClassService;
@@ -47,7 +48,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost]
         public async Task<ActionResult<OnlineClassRoomDto>> CreateClass(
             CreateOnlineClassRoomRequest request,
@@ -64,7 +65,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("{classRoomId}/members")]
         public async Task<ActionResult<AssignClassRoomMembersResultDto>> AssignMembers(
             string classRoomId,
@@ -82,7 +83,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{classRoomId}")]
         public async Task<IActionResult> DeleteClass(string classRoomId, CancellationToken cancellationToken)
         {

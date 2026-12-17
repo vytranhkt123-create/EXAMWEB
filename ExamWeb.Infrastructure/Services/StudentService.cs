@@ -6,12 +6,12 @@ using ExamWeb.Infrastructure.Data;
 using ExamWeb.Infrastructure.Helpers;
 using ExamWeb.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 
 namespace ExamWeb.Infrastructure.Services
 {
     public class StudentService : IStudentService
     {
-        private const string DefaultStudentPassword = "123456";
         private const int MaxUsernameLength = 80;
 
         private readonly AppDbContext _dbContext;
@@ -25,7 +25,7 @@ namespace ExamWeb.Infrastructure.Services
         {
             var students = await _dbContext.Accounts
                 .AsNoTracking()
-                .Where(x => x.Role == "User")
+                .Where(x => x.Role == AccountRoles.Student)
                 .OrderBy(x => x.Grade)
                 .ThenBy(x => x.ClassName)
                 .ThenBy(x => x.DisplayName)
@@ -42,19 +42,38 @@ namespace ExamWeb.Infrastructure.Services
                 throw new DomainException("Họ tên không được bỏ trống");
             }
 
-            var username = await GenerateUniqueUsernameAsync(fullName, cancellationToken);
-            var account = new Account(username, fullName, "User");
-            account.ChangeStudentInfo(request.Grade, request.ClassName);
-            account.ChangePasswordHash(PasswordHashing.Hash(DefaultStudentPassword));
-            _dbContext.Accounts.Add(account);
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            return MapStudent(account);
+            var initialPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
+            var passwordHash = PasswordHashing.Hash(initialPassword);
+
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                var username = await GenerateUniqueUsernameAsync(fullName, cancellationToken);
+                var account = new Account(username, fullName, AccountRoles.Student);
+                account.ChangeStudentInfo(request.Grade, request.ClassName);
+                account.ChangePasswordHash(passwordHash);
+                _dbContext.Accounts.Add(account);
+
+                try
+                {
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    var student = MapStudent(account);
+                    student.InitialPassword = initialPassword;
+                    return student;
+                }
+                catch (DbUpdateException)
+                {
+                    _dbContext.Entry(account).State = EntityState.Detached;
+                    if (!await UsernameExistsAsync(username, cancellationToken)) throw;
+                }
+            }
+
+            throw new DomainException("Không thể tạo tên đăng nhập duy nhất. Vui lòng thử lại.");
         }
 
         public async Task<StudentDto?> UpdateStudentAsync(int studentId, UpdateStudentRequest request, CancellationToken cancellationToken = default)
         {
             var account = await _dbContext.Accounts
-                .FirstOrDefaultAsync(x => x.Id == studentId && x.Role == "User", cancellationToken);
+                .FirstOrDefaultAsync(x => x.Id == studentId && x.Role == AccountRoles.Student, cancellationToken);
 
             if (account == null)
             {
@@ -77,7 +96,7 @@ namespace ExamWeb.Infrastructure.Services
             }
 
             var account = await _dbContext.Accounts
-                .FirstOrDefaultAsync(x => x.Id == studentId && x.Role == "User", cancellationToken);
+                .FirstOrDefaultAsync(x => x.Id == studentId && x.Role == AccountRoles.Student, cancellationToken);
 
             if (account == null)
             {
@@ -92,7 +111,7 @@ namespace ExamWeb.Infrastructure.Services
         public async Task<bool> DeleteStudentAsync(int studentId, CancellationToken cancellationToken = default)
         {
             var account = await _dbContext.Accounts
-                .FirstOrDefaultAsync(x => x.Id == studentId && x.Role == "User", cancellationToken);
+                .FirstOrDefaultAsync(x => x.Id == studentId && x.Role == AccountRoles.Student, cancellationToken);
 
             if (account == null)
             {
@@ -120,10 +139,7 @@ namespace ExamWeb.Infrastructure.Services
                     localPart,
                     suffixNumber == 0 ? null : suffixNumber);
 
-                var exists = await _dbContext.Accounts
-                    .AnyAsync(x => x.Username == username, cancellationToken);
-
-                if (!exists)
+                if (!await UsernameExistsAsync(username, cancellationToken))
                 {
                     return username;
                 }
@@ -131,6 +147,9 @@ namespace ExamWeb.Infrastructure.Services
                 suffixNumber++;
             }
         }
+
+        private Task<bool> UsernameExistsAsync(string username, CancellationToken cancellationToken) =>
+            _dbContext.Accounts.IgnoreQueryFilters().AnyAsync(x => x.Username == username, cancellationToken);
 
         private static string TrimLocalPartForUsername(string localPart, int suffixNumber)
         {

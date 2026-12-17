@@ -158,11 +158,6 @@ export function ChatDock({ auth }) {
         setRooms(Array.isArray(data) ? data : [])
     }, [])
 
-    const loadContacts = useCallback(async () => {
-        const data = await chatApi('/contacts')
-        setContacts(Array.isArray(data) ? data : [])
-    }, [])
-
     useEffect(() => {
         if (!auth?.accessToken) return undefined
         let disposed = false
@@ -380,7 +375,7 @@ export function ChatDock({ auth }) {
                                     {contact.avatarText || contact.displayName?.slice(0, 1) || '?'}
                                 </i>
                                 <strong>{contact.displayName}</strong>
-                                <small>{contact.role === 'Admin' ? 'Giáo viên' : [contact.grade, contact.className].filter(Boolean).join(' · ')}</small>
+                                <small>{contact.role === 'Teacher' ? 'Giáo viên' : [contact.grade, contact.className].filter(Boolean).join(' · ')}</small>
                             </button>
                         ))}
                     </div>

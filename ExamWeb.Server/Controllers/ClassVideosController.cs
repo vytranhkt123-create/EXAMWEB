@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.OnlineClass;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,7 +9,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/classes/{classRoomId}/videos")]
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class ClassVideosController : ControllerBase
     {
         private readonly IOnlineClassService _onlineClassService;
@@ -34,7 +35,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost]
         public async Task<ActionResult<ClassVideoDto>> CreateVideo(
             string classRoomId,
@@ -52,7 +53,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("{videoId}")]
         public async Task<ActionResult<ClassVideoDto>> UpdateVideo(
             string classRoomId,
@@ -71,7 +72,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{videoId}")]
         public async Task<IActionResult> DeleteVideo(
             string classRoomId,

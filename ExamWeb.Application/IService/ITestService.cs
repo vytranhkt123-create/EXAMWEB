@@ -6,6 +6,7 @@ namespace ExamWeb.Application.IService
     {
         Task<IReadOnlyList<TestListDto>> GetTestsAsync(string? classRoomId = null, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<ExamAttemptDto>> GetAttemptsAsync(string testId, CancellationToken cancellationToken = default);
+        Task<ExamAttemptDetailDto?> GetAttemptDetailAsync(string testId, string attemptId, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<ScreenMonitorSessionDto>> GetScreenMonitorSessionsAsync(string testId, CancellationToken cancellationToken = default);
         Task<TestDetailDto?> GetTestAsync(string testId, CancellationToken cancellationToken = default);
         Task<TestTakeDto?> GetTestForTakingAsync(string testId, CancellationToken cancellationToken = default);

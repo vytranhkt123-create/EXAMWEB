@@ -1,4 +1,4 @@
-import { ADMIN_ROLE, AUTH_STORAGE_KEY } from '../config/appConfig'
+import { ADMIN_ROLE, AUTH_STORAGE_KEY, TEACHER_ROLE } from '../config/appConfig'
 
 export function isSessionValid(session) {
     if (!session?.accessToken || !session?.role) return false
@@ -30,9 +30,13 @@ export function clearSession() {
 }
 
 export function getModeForSession(session) {
-    return session?.role === ADMIN_ROLE ? 'admin' : 'student'
+    if (session?.role === ADMIN_ROLE) return 'system'
+    if (session?.role === TEACHER_ROLE) return 'teacher'
+    return 'student'
 }
 
 export function getPathForMode(mode) {
-    return mode === 'admin' ? '/admin' : '/hoc-sinh'
+    if (mode === 'system') return '/admin'
+    if (mode === 'teacher') return '/giao-vien'
+    return '/hoc-sinh'
 }

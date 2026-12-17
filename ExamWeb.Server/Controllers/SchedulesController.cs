@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Schedules;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,7 +9,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/schedules")]
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class SchedulesController : ControllerBase
     {
         private readonly IScheduleService _scheduleService;
@@ -25,7 +26,7 @@ namespace ExamWeb.Server.Controllers
             return Ok(schedules);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpGet("attendance-requests")]
         public async Task<ActionResult<IReadOnlyList<ScheduleAttendanceDto>>> GetAttendanceRequests(
             [FromQuery] string? scheduleId,
@@ -50,7 +51,7 @@ namespace ExamWeb.Server.Controllers
             return schedule == null ? NotFound() : Ok(schedule);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost]
         public async Task<ActionResult<ClassScheduleDetailDto>> CreateSchedule(
             CreateClassScheduleRequest request,
@@ -67,7 +68,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("{scheduleId}")]
         public async Task<ActionResult<ClassScheduleDetailDto>> UpdateSchedule(
             string scheduleId,
@@ -85,7 +86,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{scheduleId}")]
         public async Task<IActionResult> DeleteSchedule(string scheduleId, CancellationToken cancellationToken)
         {
@@ -93,7 +94,7 @@ namespace ExamWeb.Server.Controllers
             return deleted ? NoContent() : NotFound();
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpPost("{scheduleId}/attendance")]
         public async Task<ActionResult<ScheduleAttendanceDto>> CreateMyAttendance(
             string scheduleId,
@@ -103,7 +104,7 @@ namespace ExamWeb.Server.Controllers
             return await UpsertMyAttendance(scheduleId, request, cancellationToken);
         }
 
-        [Authorize(Roles = "User")]
+        [Authorize(Roles = AccountRoles.Student)]
         [HttpPut("{scheduleId}/attendance")]
         public async Task<ActionResult<ScheduleAttendanceDto>> UpdateMyAttendance(
             string scheduleId,

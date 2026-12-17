@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Students;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,7 +9,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/students")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = AccountRoles.Teacher)]
     public class StudentsController : ControllerBase
     {
         private readonly IStudentService _studentService;
@@ -26,6 +27,7 @@ namespace ExamWeb.Server.Controllers
         }
 
         [HttpPost]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<ActionResult<StudentDto>> CreateStudent(CreateStudentRequest request, CancellationToken cancellationToken)
         {
             try

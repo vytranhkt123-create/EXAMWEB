@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Tests;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,6 +9,7 @@ using ExamWeb.Domain.Entity.Questions;
 using ExamWeb.Domain.Entity.Tests;
 using ExamWeb.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace ExamWeb.Infrastructure.Services
 {
@@ -62,6 +64,22 @@ namespace ExamWeb.Infrastructure.Services
                 .AsNoTracking()
                 .Where(x => x.TestId == testId)
                 .OrderByDescending(x => x.SubmittedAt)
+                .Select(x => new ExamAttemptDto
+                {
+                    Id = x.Id,
+                    TestId = x.TestId,
+                    AccountId = x.AccountId,
+                    MonitoringSessionId = x.MonitoringSessionId,
+                    TestName = x.TestName,
+                    StudentName = x.StudentName,
+                    Score = x.Score,
+                    ScoreTotal = x.ScoreTotal,
+                    CorrectCount = x.CorrectCount,
+                    QuestionCount = x.QuestionCount,
+                    DurationSeconds = x.DurationSeconds,
+                    IsTimeExpired = x.IsTimeExpired,
+                    SubmittedAt = x.SubmittedAt
+                })
                 .ToListAsync(cancellationToken);
 
             var accountIds = attempts
@@ -77,13 +95,32 @@ namespace ExamWeb.Infrastructure.Services
                     .Where(x => accountIds.Contains(x.Id))
                     .ToDictionaryAsync(x => x.Id, cancellationToken);
 
-            return attempts
-                .Select(attempt =>
+            foreach (var attempt in attempts)
+            {
+                if (attempt.AccountId.HasValue && accounts.TryGetValue(attempt.AccountId.Value, out var account))
                 {
-                    accounts.TryGetValue(attempt.AccountId ?? 0, out var account);
-                    return MapAttempt(attempt, account);
-                })
-                .ToList();
+                    attempt.Grade = account.Grade;
+                    attempt.ClassName = account.ClassName;
+                }
+            }
+
+            return attempts;
+        }
+
+        public async Task<ExamAttemptDetailDto?> GetAttemptDetailAsync(string testId, string attemptId, CancellationToken cancellationToken = default)
+        {
+            var attempt = await _dbContext.ExamAttempts
+                .AsNoTracking()
+                .Where(x => x.TestId == testId && x.Id == attemptId)
+                .Select(x => new { x.QuestionResultsJson })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            return attempt == null ? null : new ExamAttemptDetailDto
+            {
+                Results = attempt.QuestionResultsJson == null
+                    ? null
+                    : JsonSerializer.Deserialize<List<ExamAttemptQuestionDto>>(attempt.QuestionResultsJson)
+            };
         }
 
         public async Task<IReadOnlyList<ScreenMonitorSessionDto>> GetScreenMonitorSessionsAsync(string testId, CancellationToken cancellationToken = default)
@@ -337,6 +374,7 @@ namespace ExamWeb.Infrastructure.Services
                 IsTimeExpired = request.IsTimeExpired
             };
 
+            var questionResults = new List<ExamAttemptQuestionDto>();
             foreach (var question in test.Questions.OrderBy(x => x.OrderIndex))
             {
                 submittedAnswerByQuestion.TryGetValue(question.Id, out var submittedAnswer);
@@ -357,6 +395,21 @@ namespace ExamWeb.Infrastructure.Services
                     response.CorrectCount++;
                 }
 
+                var correctAnswerTexts = correctAnswers.Select(x => x.Content).ToList();
+                questionResults.Add(new ExamAttemptQuestionDto
+                {
+                    QuestionContent = question.Content,
+                    QuestionImageUrl = question.ImageUrl,
+                    SelectedAnswers = isFillBlank
+                        ? (string.IsNullOrWhiteSpace(selectedAnswerText) ? new() : new() { selectedAnswerText })
+                        : selectedAnswers.Select(x => x.Content).ToList(),
+                    CorrectAnswers = correctAnswerTexts,
+                    IsAnswered = isFillBlank ? !string.IsNullOrWhiteSpace(selectedAnswerText) : selectedAnswerIds.Count > 0,
+                    IsCorrect = isCorrect,
+                    ScoreEarned = earned,
+                    ScorePossible = question.Score
+                });
+
                 response.Results.Add(new SubmitQuestionResultDto
                 {
                     QuestionId = question.Id,
@@ -367,7 +420,7 @@ namespace ExamWeb.Infrastructure.Services
                     CorrectAnswerId = correctAnswers.FirstOrDefault()?.Id,
                     CorrectAnswerIds = isFillBlank ? new() : correctAnswers.Select(x => x.Id).ToList(),
                     CorrectAnswerText = correctAnswers.FirstOrDefault()?.Content,
-                    CorrectAnswerTexts = correctAnswers.Select(x => x.Content).ToList(),
+                    CorrectAnswerTexts = correctAnswerTexts,
                     IsCorrect = isCorrect,
                     ScoreEarned = earned
                 });
@@ -384,7 +437,8 @@ namespace ExamWeb.Infrastructure.Services
                 response.QuestionCount,
                 request.MonitoringSessionId,
                 request.DurationSeconds,
-                request.IsTimeExpired);
+                request.IsTimeExpired,
+                JsonSerializer.Serialize(questionResults));
 
             _dbContext.ExamAttempts.Add(attempt);
             await _dbContext.SaveChangesAsync(cancellationToken);
@@ -498,7 +552,7 @@ namespace ExamWeb.Infrastructure.Services
 
         private async Task<bool> HasStudentAccessAsync(string testId, CancellationToken cancellationToken)
         {
-            if (_currentUser.IsAdmin)
+            if (_currentUser.IsTeacher)
             {
                 return true;
             }
@@ -580,7 +634,7 @@ namespace ExamWeb.Infrastructure.Services
                 .AsNoTracking()
                 .Where(member => member.RoomId == classRoomId)
                 .Join(
-                    _dbContext.Accounts.AsNoTracking().Where(account => account.Role == "User"),
+                    _dbContext.Accounts.AsNoTracking().Where(account => account.Role == AccountRoles.Student),
                     member => member.AccountId,
                     account => account.Id,
                     (member, account) => account.Id)
@@ -608,7 +662,7 @@ namespace ExamWeb.Infrastructure.Services
             if (normalizedIds.Count > 0)
             {
                 var validCount = await _dbContext.Accounts
-                    .CountAsync(x => normalizedIds.Contains(x.Id) && x.Role == "User", cancellationToken);
+                    .CountAsync(x => normalizedIds.Contains(x.Id) && x.Role == AccountRoles.Student, cancellationToken);
 
                 if (validCount != normalizedIds.Count)
                 {
@@ -866,28 +920,6 @@ namespace ExamWeb.Infrastructure.Services
                             .ToList()
                     })
                     .ToList()
-            };
-        }
-
-        private static ExamAttemptDto MapAttempt(ExamAttempt attempt, Domain.Entity.Accounts.Account? account)
-        {
-            return new ExamAttemptDto
-            {
-                Id = attempt.Id,
-                TestId = attempt.TestId,
-                AccountId = attempt.AccountId,
-                MonitoringSessionId = attempt.MonitoringSessionId,
-                TestName = attempt.TestName,
-                StudentName = attempt.StudentName,
-                Grade = account?.Grade,
-                ClassName = account?.ClassName,
-                Score = attempt.Score,
-                ScoreTotal = attempt.ScoreTotal,
-                CorrectCount = attempt.CorrectCount,
-                QuestionCount = attempt.QuestionCount,
-                DurationSeconds = attempt.DurationSeconds,
-                IsTimeExpired = attempt.IsTimeExpired,
-                SubmittedAt = attempt.SubmittedAt
             };
         }
 

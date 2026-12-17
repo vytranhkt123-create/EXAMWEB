@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.OnlineClass;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -8,7 +9,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/online-class")]
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class OnlineClassController : ControllerBase
     {
         private readonly IOnlineClassService _onlineClassService;
@@ -25,7 +26,7 @@ namespace ExamWeb.Server.Controllers
             return Ok(onlineClass);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("settings")]
         public async Task<ActionResult<OnlineClassDto>> UpdateSettings(UpdateOnlineClassRequest request, CancellationToken cancellationToken)
         {
@@ -40,7 +41,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("live")]
         public async Task<ActionResult<OnlineClassDto>> SetLive(SetOnlineClassLiveRequest request, CancellationToken cancellationToken)
         {
@@ -90,7 +91,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("whiteboard/snapshots/{snapshotId}")]
         public async Task<IActionResult> DeleteWhiteboardSnapshot(string snapshotId, CancellationToken cancellationToken)
         {
@@ -133,7 +134,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("chat")]
         public async Task<IActionResult> ClearChatMessages([FromQuery] string? roomId, CancellationToken cancellationToken)
         {
@@ -148,7 +149,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("rooms")]
         public async Task<ActionResult<OnlineClassRoomDto>> CreateRoom(
             CreateOnlineClassRoomRequest request,
@@ -165,7 +166,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("rooms/{roomId}")]
         public async Task<ActionResult<OnlineClassRoomDto>> UpdateRoom(
             string roomId,
@@ -183,7 +184,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("rooms/{roomId}/live")]
         public async Task<ActionResult<OnlineClassRoomDto>> SetRoomLive(
             string roomId,
@@ -201,7 +202,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPost("rooms/{roomId}/members")]
         public async Task<ActionResult<AssignClassRoomMembersResultDto>> AssignRoomMembers(
             string roomId,
@@ -219,7 +220,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpPut("rooms/{roomId}/members")]
         public async Task<ActionResult<AssignClassRoomMembersResultDto>> ReplaceRoomMembers(
             string roomId,
@@ -237,7 +238,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("rooms/{roomId}")]
         public async Task<IActionResult> DeleteRoom(string roomId, CancellationToken cancellationToken)
         {
@@ -252,7 +253,7 @@ namespace ExamWeb.Server.Controllers
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = AccountRoles.Teacher)]
         [HttpDelete("{roomId}")]
         public async Task<IActionResult> DeleteClass(string roomId, CancellationToken cancellationToken)
         {

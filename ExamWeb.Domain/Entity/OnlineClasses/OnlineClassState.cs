@@ -14,9 +14,10 @@ namespace ExamWeb.Domain.Entity.OnlineClasses
         public DateTime? UpdatedAt { get; private set; }
         public string? UpdatedByName { get; private set; }
 
-        public OnlineClassState(string title, string agenda)
+        public OnlineClassState(int teacherId, string title, string agenda)
         {
-            Id = 1;
+            if (teacherId <= 0) throw new DomainException("Lớp online phải thuộc một giáo viên");
+            Id = teacherId;
             ChangeInfo(title, agenda, "Hệ thống");
             IsLive = false;
         }

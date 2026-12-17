@@ -32,6 +32,7 @@ namespace ExamWeb.Application.IService
         Task<OnlineClassRoomDto?> SetRoomLiveAsync(string roomId, bool isLive, CancellationToken cancellationToken = default);
         Task<AssignClassRoomMembersResultDto> AssignRoomMembersAsync(string roomId, AssignClassRoomMembersRequest request, CancellationToken cancellationToken = default);
         Task<AssignClassRoomMembersResultDto> ReplaceRoomMembersAsync(string roomId, AssignClassRoomMembersRequest request, CancellationToken cancellationToken = default);
+        Task<bool> RemoveRoomStudentAsync(string roomId, int studentId, CancellationToken cancellationToken = default);
         Task<bool> DeleteRoomAsync(string roomId, CancellationToken cancellationToken = default);
         Task<bool> DeleteClassAsync(string classRoomId, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<OnlineClassRoomDto>> GetAccessibleRoomsAsync(CancellationToken cancellationToken = default);

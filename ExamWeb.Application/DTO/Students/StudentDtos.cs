@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ExamWeb.Application.DTO.Students
 {
     public class StudentDto
@@ -7,6 +9,8 @@ namespace ExamWeb.Application.DTO.Students
         public string DisplayName { get; set; } = string.Empty;
         public string? Grade { get; set; }
         public string? ClassName { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? InitialPassword { get; set; }
     }
 
     public class CreateStudentRequest

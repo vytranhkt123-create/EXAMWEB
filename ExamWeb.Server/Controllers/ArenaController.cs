@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Arenas;
 using ExamWeb.Application.IService;
 using ExamWeb.Infrastructure.Data;
@@ -12,16 +13,18 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/arenas")]
-    [Authorize]
+    [Authorize(Roles = AccountRoles.Teacher)]
     public class ArenaController : ControllerBase
     {
         private readonly AppDbContext _dbContext;
         private readonly IArenaService _arenaService;
+        private readonly ICurrentUserService _currentUser;
 
-        public ArenaController(AppDbContext dbContext, IArenaService arenaService)
+        public ArenaController(AppDbContext dbContext, IArenaService arenaService, ICurrentUserService currentUser)
         {
             _dbContext = dbContext;
             _arenaService = arenaService;
+            _currentUser = currentUser;
         }
 
         [HttpGet]
@@ -129,7 +132,6 @@ namespace ExamWeb.Server.Controllers
         }
 
         [HttpPost("create-room/{testId}")]
-        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> CreateRoom(string testId, CancellationToken cancellationToken)
         {
             var test = await _dbContext.Tests
@@ -169,7 +171,7 @@ namespace ExamWeb.Server.Controllers
                 return BadRequest(new { message = "Đề thi này chưa có câu hỏi nào để thi đấu." });
             }
 
-            var roomId = ArenaSocketManager.CreateRoom(test.Id, test.TestName, questionsDto);
+            var roomId = ArenaSocketManager.CreateRoom(_currentUser.TeacherId!.Value, test.Id, test.TestName, questionsDto);
 
             return Ok(new
             {

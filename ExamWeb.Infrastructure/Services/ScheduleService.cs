@@ -211,7 +211,7 @@ namespace ExamWeb.Infrastructure.Services
 
         private IEnumerable<ScheduleAttendance> GetVisibleAttendances(ClassSchedule schedule)
         {
-            if (_currentUser.IsAdmin)
+            if (_currentUser.IsTeacher)
             {
                 return schedule.Attendances;
             }

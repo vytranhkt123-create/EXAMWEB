@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ExamWeb.Application.IService;
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Domain.Entity.ExamMonitorEvents;
 using ExamWeb.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -26,16 +27,18 @@ namespace ExamWeb.Server.Services
 
         private readonly ConcurrentDictionary<string, OnlineClassSocketConnection> _connections = new();
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
 
-        public OnlineClassSocketManager(IServiceScopeFactory scopeFactory)
+        public OnlineClassSocketManager(IServiceScopeFactory scopeFactory, IHttpContextAccessor httpContextAccessor)
         {
             _scopeFactory = scopeFactory;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task HandleConnectionAsync(HttpContext context)
         {
-            if (context.User.Identity?.IsAuthenticated != true)
+            if (CurrentUserService.ReadTeacherId(context.User) is not int teacherId)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 return;
@@ -55,8 +58,9 @@ namespace ExamWeb.Server.Services
                 "Peer_" + Guid.NewGuid().ToString("N"),
                 webSocket,
                 accountId,
+                teacherId,
                 context.User.FindFirstValue(ClaimTypes.Name) ?? context.User.FindFirstValue("username") ?? "Người dùng",
-                context.User.FindFirstValue(ClaimTypes.Role) ?? context.User.FindFirstValue("role") ?? "User");
+                context.User.FindFirstValue(ClaimTypes.Role) ?? AccountRoles.Student);
 
             _connections[connection.ConnectionId] = connection;
 
@@ -391,7 +395,7 @@ namespace ExamWeb.Server.Services
                 return false;
             }
 
-            if (connection.IsAdmin)
+            if (connection.IsTeacher)
             {
                 return true;
             }
@@ -412,7 +416,7 @@ namespace ExamWeb.Server.Services
             string testId,
             CancellationToken cancellationToken)
         {
-            if (connection.IsAdmin)
+            if (connection.IsTeacher)
             {
                 return await dbContext.Tests
                     .AsNoTracking()
@@ -434,7 +438,7 @@ namespace ExamWeb.Server.Services
             JsonElement root,
             CancellationToken cancellationToken)
         {
-            if (connection.IsAdmin ||
+            if (connection.IsTeacher ||
                 string.IsNullOrWhiteSpace(connection.RoomId) ||
                 !TryReadExamMonitorRoom(connection.RoomId, out var roomTestId, out var roomSessionId))
             {
@@ -521,7 +525,8 @@ namespace ExamWeb.Server.Services
             };
 
             await SendAsync(connection, "exam-monitor-event-saved", eventPayload, cancellationToken);
-            await BroadcastToAdminsAsync("exam-monitor-event-recorded", eventPayload, cancellationToken);
+            await SendToConnectionsAsync(_connections.Values.Where(x => x.IsTeacher && x.TeacherId == connection.TeacherId),
+                "exam-monitor-event-recorded", eventPayload, cancellationToken);
         }
 
         private Task BroadcastAsync(
@@ -531,7 +536,9 @@ namespace ExamWeb.Server.Services
             string? exceptConnectionId,
             CancellationToken cancellationToken = default)
         {
-            IEnumerable<OnlineClassSocketConnection> connections = _connections.Values;
+            var teacherId = _httpContextAccessor.HttpContext?.RequestServices
+                .GetRequiredService<ICurrentUserService>().TeacherId;
+            IEnumerable<OnlineClassSocketConnection> connections = _connections.Values.Where(x => x.TeacherId == teacherId);
 
             if (!string.IsNullOrWhiteSpace(roomId))
             {
@@ -543,15 +550,6 @@ namespace ExamWeb.Server.Services
                 connections = connections.Where(x => x.ConnectionId != exceptConnectionId);
             }
 
-            return SendToConnectionsAsync(connections, eventType, payload, cancellationToken);
-        }
-
-        private Task BroadcastToAdminsAsync(
-            string eventType,
-            object? payload,
-            CancellationToken cancellationToken = default)
-        {
-            var connections = _connections.Values.Where(x => x.IsAdmin);
             return SendToConnectionsAsync(connections, eventType, payload, cancellationToken);
         }
 
@@ -774,12 +772,14 @@ namespace ExamWeb.Server.Services
                 string connectionId,
                 WebSocket socket,
                 int? accountId,
+                int teacherId,
                 string displayName,
                 string role)
             {
                 ConnectionId = connectionId;
                 Socket = socket;
                 AccountId = accountId;
+                TeacherId = teacherId;
                 DisplayName = displayName;
                 Role = role;
             }
@@ -787,9 +787,10 @@ namespace ExamWeb.Server.Services
             public string ConnectionId { get; }
             public WebSocket Socket { get; }
             public int? AccountId { get; }
+            public int TeacherId { get; }
             public string DisplayName { get; }
             public string Role { get; }
-            public bool IsAdmin => string.Equals(Role, "Admin", StringComparison.OrdinalIgnoreCase);
+            public bool IsTeacher => Role == AccountRoles.Teacher;
             public string? RoomId { get; set; }
             public bool IsInMeeting { get; set; }
             public SemaphoreSlim SendLock { get; } = new(1, 1);

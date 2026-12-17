@@ -19,6 +19,7 @@ namespace ExamWeb.Domain.Entity.ExamAttempts
         public int? DurationSeconds { get; private set; }
         public bool IsTimeExpired { get; private set; }
         public DateTime SubmittedAt { get; private set; }
+        public string? QuestionResultsJson { get; private set; }
 
         public ExamAttempt(
             string testId,
@@ -31,7 +32,8 @@ namespace ExamWeb.Domain.Entity.ExamAttempts
             int questionCount,
             string? monitoringSessionId,
             int? durationSeconds,
-            bool isTimeExpired)
+            bool isTimeExpired,
+            string questionResultsJson)
         {
             Id = "Attempt_" + Guid.NewGuid().ToString("N");
             ChangeTestId(testId);
@@ -45,6 +47,7 @@ namespace ExamWeb.Domain.Entity.ExamAttempts
             QuestionCount = questionCount;
             DurationSeconds = durationSeconds.HasValue ? Math.Max(0, durationSeconds.Value) : null;
             IsTimeExpired = isTimeExpired;
+            QuestionResultsJson = questionResultsJson;
             SubmittedAt = DateTime.UtcNow;
         }
 

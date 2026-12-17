@@ -1,4 +1,5 @@
 using ExamWeb.Application.DTO.Auth;
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Infrastructure.Data;
 using ExamWeb.Server.Options;
 using ExamWeb.Infrastructure.Security;
@@ -37,12 +38,18 @@ namespace ExamWeb.Server.Controllers
 
             var username = request.Username.Trim();
             var account = await _dbContext.Accounts
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Username == username, cancellationToken);
 
             if (account == null || !PasswordHashing.Verify(request.Password, account.PasswordHash))
             {
                 return Unauthorized(new { message = "Tên đăng nhập hoặc mật khẩu không đúng" });
+            }
+
+            if (account.Role == AccountRoles.Student && account.TeacherId == null)
+            {
+                return Unauthorized(new { message = "Tài khoản chưa được gắn với giáo viên. Hãy liên hệ người quản trị." });
             }
 
             if (string.IsNullOrWhiteSpace(_jwtSettings.Key))

@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.OnlineClass;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -68,7 +69,7 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<MaterialDto> CreateMaterialAsync(CreateMaterialRequest request, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var (contentType, content) = ParsePdfDataUrl(request.DataUrl);
             if (content.Length > MaxPdfBytes)
             {
@@ -93,7 +94,7 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<bool> DeleteMaterialAsync(string materialId, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var material = await _dbContext.ClassMaterials
                 .FirstOrDefaultAsync(x => x.Id == materialId, cancellationToken);
 
@@ -133,7 +134,7 @@ namespace ExamWeb.Infrastructure.Services
             CreateClassVideoRequest request,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             await EnsureRoomExistsAsync(classRoomId, cancellationToken);
 
             var video = new ClassVideoMaterial(
@@ -153,7 +154,7 @@ namespace ExamWeb.Infrastructure.Services
             CreateClassVideoRequest request,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             await EnsureRoomExistsAsync(classRoomId, cancellationToken);
 
             var video = await _dbContext.ClassVideoMaterials
@@ -174,7 +175,7 @@ namespace ExamWeb.Infrastructure.Services
             string videoId,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var video = await _dbContext.ClassVideoMaterials
                 .FirstOrDefaultAsync(x => x.Id == videoId && x.ClassRoomId == classRoomId, cancellationToken);
 
@@ -196,7 +197,7 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<OnlineClassDto> UpdateOnlineClassAsync(UpdateOnlineClassRequest request, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var state = await GetOrCreateStateAsync(cancellationToken);
             state.ChangeInfo(request.Title, request.Agenda, GetCurrentDisplayName());
             await _dbContext.SaveChangesAsync(cancellationToken);
@@ -207,7 +208,7 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<OnlineClassDto> SetLiveAsync(bool isLive, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var state = await GetOrCreateStateAsync(cancellationToken);
             state.ChangeLiveStatus(isLive, GetCurrentDisplayName());
             await _dbContext.SaveChangesAsync(cancellationToken);
@@ -271,7 +272,7 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<bool> DeleteWhiteboardSnapshotAsync(string snapshotId, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var snapshot = await _dbContext.WhiteboardSnapshots
                 .FirstOrDefaultAsync(x => x.Id == snapshotId, cancellationToken);
 
@@ -342,7 +343,7 @@ namespace ExamWeb.Infrastructure.Services
                 cleanText,
                 _currentUser.AccountId,
                 GetCurrentDisplayName(),
-                _currentUser.Role ?? "User",
+                _currentUser.Role ?? AccountRoles.Student,
                 request.RoomId,
                 cleanImageDataUrl);
 
@@ -363,7 +364,7 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task ClearChatMessagesAsync(string? roomId = null, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var messagesQuery = _dbContext.OnlineChatMessages.AsQueryable();
             messagesQuery = string.IsNullOrWhiteSpace(roomId)
                 ? messagesQuery.Where(x => x.RoomId == null)
@@ -382,9 +383,11 @@ namespace ExamWeb.Infrastructure.Services
 
         public async Task<OnlineClassRoomDto> CreateRoomAsync(CreateOnlineClassRoomRequest request, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireClassManager();
             var accountId = _currentUser.AccountId
                 ?? throw new DomainException("Không xác định được tài khoản đăng nhập");
+            var teacherId = _currentUser.TeacherId
+                ?? throw new DomainException("Lớp học phải thuộc một giáo viên");
 
             var room = new OnlineClassRoom(
                 request.Name,
@@ -393,7 +396,7 @@ namespace ExamWeb.Infrastructure.Services
                 GetCurrentDisplayName());
 
             _dbContext.OnlineClassRooms.Add(room);
-            _dbContext.ClassRoomMembers.Add(new ClassRoomMember(room.Id, accountId, accountId));
+            _dbContext.ClassRoomMembers.Add(new ClassRoomMember(room.Id, teacherId, accountId));
             await _dbContext.SaveChangesAsync(cancellationToken);
 
             var dto = await MapRoomDtoAsync(room.Id, cancellationToken);
@@ -406,7 +409,7 @@ namespace ExamWeb.Infrastructure.Services
             UpdateOnlineClassRoomRequest request,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireClassManager();
             var room = await _dbContext.OnlineClassRooms
                 .FirstOrDefaultAsync(x => x.Id == roomId, cancellationToken);
 
@@ -428,7 +431,7 @@ namespace ExamWeb.Infrastructure.Services
             bool isLive,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var room = await _dbContext.OnlineClassRooms
                 .FirstOrDefaultAsync(x => x.Id == roomId, cancellationToken);
 
@@ -450,7 +453,7 @@ namespace ExamWeb.Infrastructure.Services
             AssignClassRoomMembersRequest request,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireClassManager();
             var room = await _dbContext.OnlineClassRooms
                 .FirstOrDefaultAsync(x => x.Id == roomId, cancellationToken)
                 ?? throw new DomainException("Phòng học không tồn tại");
@@ -467,7 +470,7 @@ namespace ExamWeb.Infrastructure.Services
 
             var studentIds = await _dbContext.Accounts
                 .AsNoTracking()
-                .Where(x => accountIds.Contains(x.Id) && x.Role == "User")
+                .Where(x => accountIds.Contains(x.Id) && x.Role == AccountRoles.Student)
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
 
@@ -520,7 +523,7 @@ namespace ExamWeb.Infrastructure.Services
             AssignClassRoomMembersRequest request,
             CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireTeacher();
             var room = await _dbContext.OnlineClassRooms
                 .FirstOrDefaultAsync(x => x.Id == roomId, cancellationToken)
                 ?? throw new DomainException("Room not found");
@@ -532,7 +535,7 @@ namespace ExamWeb.Infrastructure.Services
 
             var studentIds = await _dbContext.Accounts
                 .AsNoTracking()
-                .Where(x => requestedAccountIds.Contains(x.Id) && x.Role == "User")
+                .Where(x => requestedAccountIds.Contains(x.Id) && x.Role == AccountRoles.Student)
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
 
@@ -544,7 +547,7 @@ namespace ExamWeb.Infrastructure.Services
 
             var existingStudentIds = await _dbContext.Accounts
                 .AsNoTracking()
-                .Where(x => existingAccountIds.Contains(x.Id) && x.Role == "User")
+                .Where(x => existingAccountIds.Contains(x.Id) && x.Role == AccountRoles.Student)
                 .Select(x => x.Id)
                 .ToListAsync(cancellationToken);
             var existingStudentIdSet = existingStudentIds.ToHashSet();
@@ -581,9 +584,22 @@ namespace ExamWeb.Infrastructure.Services
             return result;
         }
 
+        public async Task<bool> RemoveRoomStudentAsync(string roomId, int studentId, CancellationToken cancellationToken = default)
+        {
+            RequireClassManager();
+            var removed = await _dbContext.ClassRoomMembers
+                .Where(member => member.RoomId == roomId && member.AccountId == studentId &&
+                    _dbContext.Accounts.Any(account => account.Id == studentId && account.Role == AccountRoles.Student))
+                .ExecuteDeleteAsync(cancellationToken);
+            if (removed == 0) return false;
+
+            await _notifier.BroadcastAsync("online-class-rooms-updated", new { roomId }, cancellationToken);
+            return true;
+        }
+
         public async Task<bool> DeleteRoomAsync(string roomId, CancellationToken cancellationToken = default)
         {
-            RequireAdmin();
+            RequireClassManager();
             var room = await _dbContext.OnlineClassRooms
                 .FirstOrDefaultAsync(x => x.Id == roomId, cancellationToken);
 
@@ -610,7 +626,7 @@ namespace ExamWeb.Infrastructure.Services
 
             IQueryable<OnlineClassRoom> query = _dbContext.OnlineClassRooms.AsNoTracking();
 
-            if (!_currentUser.IsAdmin)
+            if (!_currentUser.CanManageClasses)
             {
                 var memberRoomIds = _dbContext.ClassRoomMembers
                     .AsNoTracking()
@@ -639,7 +655,7 @@ namespace ExamWeb.Infrastructure.Services
 
             var membersByRoom = await GetRoomMembersByRoomIdsAsync(roomIds, cancellationToken);
 
-            var currentMemberRoomIds = _currentUser.IsAdmin
+            var currentMemberRoomIds = _currentUser.CanManageClasses
                 ? roomIds.ToHashSet()
                 : await _dbContext.ClassRoomMembers
                     .AsNoTracking()
@@ -654,7 +670,7 @@ namespace ExamWeb.Infrastructure.Services
                     membersByRoom.TryGetValue(room.Id, out var members);
                     members ??= Array.Empty<ClassRoomMemberDto>();
                     var memberAccountIds = members
-                        .Where(member => member.Role == "User")
+                        .Where(member => member.Role == AccountRoles.Student)
                         .Select(member => member.AccountId)
                         .ToList();
                     return MapRoomDto(
@@ -683,7 +699,7 @@ namespace ExamWeb.Infrastructure.Services
                 return false;
             }
 
-            if (_currentUser.IsAdmin)
+            if (_currentUser.IsTeacher)
             {
                 return true;
             }
@@ -715,7 +731,7 @@ namespace ExamWeb.Infrastructure.Services
             var isMember = false;
             if (_currentUser.AccountId.HasValue)
             {
-                isMember = _currentUser.IsAdmin || await _dbContext.ClassRoomMembers
+                isMember = _currentUser.CanManageClasses || await _dbContext.ClassRoomMembers
                     .AsNoTracking()
                     .AnyAsync(
                         x => x.RoomId == roomId && x.AccountId == _currentUser.AccountId.Value,
@@ -724,7 +740,7 @@ namespace ExamWeb.Infrastructure.Services
 
             var members = await GetRoomMembersAsync(roomId, cancellationToken);
             var memberAccountIds = members
-                .Where(member => member.Role == "User")
+                .Where(member => member.Role == AccountRoles.Student)
                 .Select(member => member.AccountId)
                 .ToList();
 
@@ -790,7 +806,7 @@ namespace ExamWeb.Infrastructure.Services
                         account.ClassName
                     })
                 .OrderBy(x => x.RoomId)
-                .ThenBy(x => x.Role == "Admin" ? 0 : 1)
+                .ThenBy(x => x.Role == AccountRoles.Teacher ? 0 : 1)
                 .ThenBy(x => x.DisplayName)
                 .ToListAsync(cancellationToken);
 
@@ -832,7 +848,7 @@ namespace ExamWeb.Infrastructure.Services
                 .AsNoTracking()
                 .Where(x => x.RoomId == roomId)
                 .Join(
-                    _dbContext.Accounts.AsNoTracking().Where(x => x.Role == "User"),
+                    _dbContext.Accounts.AsNoTracking().Where(x => x.Role == AccountRoles.Student),
                     member => member.AccountId,
                     account => account.Id,
                     (member, account) => account.Id)
@@ -842,21 +858,39 @@ namespace ExamWeb.Infrastructure.Services
 
         private async Task<OnlineClassState> GetOrCreateStateAsync(CancellationToken cancellationToken)
         {
-            var state = await _dbContext.OnlineClassStates.FirstOrDefaultAsync(x => x.Id == 1, cancellationToken);
+            var teacherId = _currentUser.TeacherId ?? throw new DomainException("Tài khoản chưa được gắn với giáo viên");
+            var state = await _dbContext.OnlineClassStates.FirstOrDefaultAsync(x => x.Id == teacherId, cancellationToken);
             if (state != null)
             {
                 return state;
             }
 
-            state = new OnlineClassState("Lớp học online", "Ôn tập, giải đáp bài và làm việc trên bảng trắng.");
+            state = new OnlineClassState(teacherId, "Lớp học online", "Ôn tập, giải đáp bài và làm việc trên bảng trắng.");
             _dbContext.OnlineClassStates.Add(state);
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            return state;
+            try
+            {
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                return state;
+            }
+            catch (DbUpdateException)
+            {
+                _dbContext.Entry(state).State = EntityState.Detached;
+                return await _dbContext.OnlineClassStates.FirstOrDefaultAsync(x => x.Id == teacherId, cancellationToken)
+                    ?? throw new DomainException("Không thể khởi tạo lớp online");
+            }
         }
 
-        private void RequireAdmin()
+        private void RequireClassManager()
         {
-            if (!_currentUser.IsAdmin)
+            if (!_currentUser.CanManageClasses)
+            {
+                throw new DomainException("Tài khoản này không có quyền quản lý lớp học");
+            }
+        }
+
+        private void RequireTeacher()
+        {
+            if (!_currentUser.IsTeacher)
             {
                 throw new DomainException("Tài khoản này không có quyền quản trị");
             }
@@ -864,7 +898,7 @@ namespace ExamWeb.Infrastructure.Services
 
         private void EnsureCanUseLiveTools(OnlineClassState state)
         {
-            if (_currentUser.IsAdmin)
+            if (_currentUser.IsTeacher)
             {
                 return;
             }
@@ -891,7 +925,7 @@ namespace ExamWeb.Infrastructure.Services
                 throw new DomainException("Course not found");
             }
 
-            if (_currentUser.IsAdmin)
+            if (_currentUser.IsTeacher)
             {
                 return;
             }
@@ -931,7 +965,7 @@ namespace ExamWeb.Infrastructure.Services
                 .FirstOrDefaultAsync(x => x.Id == roomId, cancellationToken)
                 ?? throw new DomainException("Room not found");
 
-            if (_currentUser.IsAdmin)
+            if (_currentUser.IsTeacher)
             {
                 return;
             }
@@ -953,7 +987,7 @@ namespace ExamWeb.Infrastructure.Services
 
         private string GetCurrentDisplayName()
         {
-            return _currentUser.DisplayName ?? _currentUser.Username ?? (_currentUser.IsAdmin ? "Thầy giáo" : "Học sinh");
+            return _currentUser.DisplayName ?? _currentUser.Username ?? (_currentUser.IsTeacher ? "Thầy giáo" : "Học sinh");
         }
 
         private static (string ContentType, byte[] Content) ParsePdfDataUrl(string dataUrl)

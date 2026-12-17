@@ -53,12 +53,18 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("citext");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("Username")
                         .IsUnique();
@@ -86,9 +92,15 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("QuestionId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("Answers", (string)null);
                 });
@@ -123,11 +135,17 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<DateTime?>("ScheduledStartTime")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId");
 
@@ -173,6 +191,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -183,6 +205,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasIndex("AuthorAccountId");
 
                     b.HasIndex("DeletedByAccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("RoomId", "CreatedAt");
 
@@ -211,9 +235,15 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("MessageId", "AccountId", "Emoji")
                         .IsUnique();
@@ -233,11 +263,17 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<DateTime>("SeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("MessageId", "AccountId");
 
                     b.HasIndex("AccountId");
 
                     b.HasIndex("SeenAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ChatReadReceipts", (string)null);
                 });
@@ -265,6 +301,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -288,6 +328,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
 
                     b.HasIndex("LastMessageAt");
 
+                    b.HasIndex("TeacherId");
+
                     b.HasIndex("Type", "ScopeId")
                         .IsUnique()
                         .HasFilter("\"ScopeId\" IS NOT NULL");
@@ -310,9 +352,15 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("RoomId", "AccountId");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ChatRoomParticipants", (string)null);
                 });
@@ -341,6 +389,9 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<int>("QuestionCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("QuestionResultsJson")
+                        .HasColumnType("text");
+
                     b.Property<decimal>("Score")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -357,6 +408,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<DateTime>("SubmittedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -370,6 +425,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId", "SubmittedAt");
 
@@ -406,6 +463,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -417,6 +478,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasColumnType("character varying(120)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId", "SessionId", "CreatedAt");
 
@@ -460,6 +523,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<long>("FileSize")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -468,6 +535,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ClassMaterials", (string)null);
                 });
@@ -487,9 +556,15 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<int?>("AssignedByAccountId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("RoomId", "AccountId");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ClassRoomMembers", (string)null);
                 });
@@ -512,6 +587,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -523,6 +602,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasColumnType("character varying(500)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("ClassRoomId", "CreatedAt");
 
@@ -557,6 +638,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Text")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -565,6 +650,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("RoomId", "CreatedAt");
 
@@ -600,6 +687,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(180)
                         .HasColumnType("character varying(180)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -608,6 +699,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("CreatedByAccountId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("OnlineClassRooms", (string)null);
                 });
@@ -625,6 +718,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<bool>("IsLive")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -641,6 +738,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("OnlineClassStates", (string)null);
                 });
@@ -665,6 +764,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(160)
@@ -673,6 +776,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("WhiteboardSnapshots", (string)null);
                 });
@@ -704,11 +809,17 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("TestId")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("TestId");
 
@@ -737,6 +848,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(180)
@@ -747,6 +862,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasIndex("CreatedBy");
 
                     b.HasIndex("StartTime");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("ClassSchedules", (string)null);
                 });
@@ -774,6 +891,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -782,6 +903,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasIndex("AccountId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("TeacherId");
 
                     b.HasIndex("UpdatedAt");
 
@@ -820,6 +943,10 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<string>("TestName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -828,6 +955,8 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.HasKey("Id");
 
                     b.HasIndex("OnlineClassRoomId");
+
+                    b.HasIndex("TeacherId");
 
                     b.ToTable("Test", (string)null);
                 });
@@ -841,11 +970,39 @@ namespace ExamWeb.Infrastructure.Data.PostgreSqlMigrations
                     b.Property<int>("AccountId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("TeacherId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("TestId", "AccountId");
 
                     b.HasIndex("AccountId");
 
+                    b.HasIndex("TeacherId");
+
                     b.ToTable("TestStudentAccess", (string)null);
+                });
+
+            modelBuilder.Entity("ExamWeb.Infrastructure.Data.LegacyClassroomAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("LegacyClassroomAssignments", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1
+                        });
                 });
 
             modelBuilder.Entity("ExamWeb.Domain.Entity.Answers.Answer", b =>

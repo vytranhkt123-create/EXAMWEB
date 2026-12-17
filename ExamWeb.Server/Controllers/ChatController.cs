@@ -1,3 +1,4 @@
+using ExamWeb.Domain.Entity.Accounts;
 using ExamWeb.Application.DTO.Chat;
 using ExamWeb.Application.IService;
 using ExamWeb.Domain.DomainExceptions;
@@ -10,7 +11,7 @@ namespace ExamWeb.Server.Controllers
 {
     [ApiController]
     [Route("api/chat")]
-    [Authorize(Roles = "Admin,User")]
+    [Authorize(Roles = AccountRoles.Classroom)]
     public class ChatController : ControllerBase
     {
         private readonly IChatService _chatService;
