@@ -33,4 +33,14 @@
     </ProjectReference>
   </ItemGroup>
 
+  <Target Name="IncludeReactInPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ReactPublishFile Include="$(SpaRoot)/dist/**/*" />
+      <ResolvedFileToPublish Include="@(ReactPublishFile->'%(FullPath)')">
+        <RelativePath>examweb.client/dist/%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
 </Project>

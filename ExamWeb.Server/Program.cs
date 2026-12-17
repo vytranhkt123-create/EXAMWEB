@@ -68,11 +68,26 @@ namespace ExamWeb.Server
                 });
             });
             builder.Services.AddOpenApi();
-            builder.Services.AddDbContext<AppDbContext>(options =>
+            var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer";
+            if (string.Equals(databaseProvider, "PostgreSql", StringComparison.OrdinalIgnoreCase))
+            {
+                var connectionString = builder.Configuration.GetConnectionString("PostgreSql")
+                    ?? throw new InvalidOperationException("Set ConnectionStrings:PostgreSql to use PostgreSQL.");
+                connectionString = PostgreSqlAppDbContext.WithRootCertificate(connectionString,
+                    builder.Configuration["Database:PostgreSqlRootCertificate"]);
+                builder.Services.AddDbContext<AppDbContext, PostgreSqlAppDbContext>(options =>
+                    options.UseNpgsql(connectionString, databaseOptions => databaseOptions.EnableRetryOnFailure()));
+            }
+            else if (string.Equals(databaseProvider, "SqlServer", StringComparison.OrdinalIgnoreCase))
             {
                 var connectionString = builder.Configuration.GetConnectionString("DefaultConnectionString");
-                options.UseSqlServer(connectionString, sqlOptions => sqlOptions.EnableRetryOnFailure());
-            });
+                builder.Services.AddDbContext<AppDbContext>(options =>
+                    options.UseSqlServer(connectionString, databaseOptions => databaseOptions.EnableRetryOnFailure()));
+            }
+            else
+            {
+                throw new InvalidOperationException("Database:Provider must be SqlServer or PostgreSql.");
+            }
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
             builder.Services.AddScoped<ITestService, TestService>();
@@ -141,7 +156,14 @@ namespace ExamWeb.Server
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 dbContext.Database.Migrate();
-                SeedDefaultAccounts(dbContext);
+                if (dbContext is PostgreSqlAppDbContext)
+                {
+                    BootstrapAdministrator(dbContext, app.Configuration);
+                }
+                else
+                {
+                    SeedDefaultAccounts(dbContext);
+                }
             }
 
             var clientDistCandidates = new[]
@@ -228,6 +250,29 @@ namespace ExamWeb.Server
         {
             SeedAccount(dbContext, "admin", "admin123", "Admin", "Thầy giáo");
             SeedAccount(dbContext, "user", "user123", "User", "Học sinh");
+            dbContext.SaveChanges();
+        }
+
+        private static void BootstrapAdministrator(AppDbContext dbContext, IConfiguration configuration)
+        {
+            if (dbContext.Accounts.Any(account => account.Role == "Admin"))
+            {
+                return;
+            }
+
+            var username = configuration["BootstrapAdmin:Username"]?.Trim();
+            var password = configuration["BootstrapAdmin:Password"];
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password) || password.Length < 12)
+            {
+                throw new InvalidOperationException("Set BootstrapAdmin:Username and a BootstrapAdmin:Password of at least 12 characters for the first administrator.");
+            }
+
+            if (dbContext.Accounts.Any(account => account.Username == username))
+            {
+                throw new InvalidOperationException("The bootstrap administrator username is already in use.");
+            }
+
+            SeedAccount(dbContext, username, password, "Admin", "Thầy giáo");
             dbContext.SaveChanges();
         }
 

@@ -15,7 +15,9 @@ namespace ExamWeb.Infrastructure.Data
 {
     public class AppDbContext : DbContext
     {
-        public AppDbContext(DbContextOptions<AppDbContext> context) : base(context) { }
+        public AppDbContext(DbContextOptions<AppDbContext> options) : this((DbContextOptions)options) { }
+
+        protected AppDbContext(DbContextOptions options) : base(options) { }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

@@ -17,7 +17,6 @@ namespace ExamWeb.Infrastructure.Data.Configurations
                 .IsRequired()
                 .HasMaxLength(40)
                 .HasDefaultValue(QuestionType.MultipleChoice);
-            builder.Property(x => x.ImageUrl).HasColumnType("nvarchar(max)");
             builder.Property(x => x.Score).HasPrecision(10, 2).IsRequired();
             builder.Property(x => x.OrderIndex).IsRequired();
 
